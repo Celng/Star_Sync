@@ -20,7 +20,7 @@ class IndexStore:
         """Load records keyed by source repository ID."""
         if not self.path.exists():
             return {}
-        payload = json.loads(self.path.read_text(encoding="utf-8"))
+        payload = json.loads(self.path.read_text(encoding="utf-8-sig"))
         records = payload.get("repositories") or {}
         return {int(repository_id): MirrorRecord.from_dict(record) for repository_id, record in records.items()}
 
@@ -37,6 +37,6 @@ class IndexStore:
         temporary_path = self.path.with_suffix(".tmp")
         temporary_path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
+            encoding="utf-8-sig",
         )
         temporary_path.replace(self.path)

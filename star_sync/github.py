@@ -75,7 +75,7 @@ class GitHubClient:
         accept: str = "application/vnd.github+json",
     ) -> tuple[int, dict[str, str], Any]:
         """Send an API request with bounded retries for rate limits and server errors."""
-        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        body = json.dumps(payload).encode("utf-8-sig") if payload is not None else None
         headers = {
             "Accept": accept,
             "Authorization": f"Bearer {self.token}",
@@ -93,7 +93,7 @@ class GitHubClient:
                 if status == 204 or not response_body:
                     return status, response_headers, None
                 try:
-                    return status, response_headers, json.loads(response_body.decode("utf-8"))
+                    return status, response_headers, json.loads(response_body.decode("utf-8-sig"))
                 except json.JSONDecodeError as error:
                     raise GitHubAPIError(status, "invalid JSON response", path) from error
 
@@ -111,7 +111,7 @@ class GitHubClient:
     def _safe_error_message(response_body: bytes) -> str:
         """Extract a short API error without returning a full response payload."""
         try:
-            payload = json.loads(response_body.decode("utf-8"))
+            payload = json.loads(response_body.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return "request failed"
         message = str(payload.get("message") or "request failed")

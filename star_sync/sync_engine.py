@@ -171,7 +171,7 @@ class SyncEngine:
             message = result.message.replace("|", "\\|").replace("\n", " ")
             lines.append(f"| {result.source_full_name} | {result.mirror_full_name or '-'} | {result.status} | {message} |")
         if summary_path:
-            with open(summary_path, "a", encoding="utf-8") as summary_file:
+            with open(summary_path, "a", encoding="utf-8-sig") as summary_file:
                 summary_file.write("\n".join(lines) + "\n")
         self._log(f"summary: total={len(self.results)} failures={self.failures} guarded={self.guard_triggered}")
 
