@@ -1,4 +1,4 @@
-﻿{
+{
   "_help": {
     "description": "GitHub Star 镜像同步配置。带下划线的帮助字段不会参与同步。",
     "git.mode": "branch_latest=按选定分支只同步最新版本，branch_history=保留指定深度历史，full_mirror=完整引用和历史。",

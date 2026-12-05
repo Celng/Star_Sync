@@ -353,13 +353,19 @@ def apply_overrides(config: SyncConfig, overrides: dict[str, str]) -> SyncConfig
         value = overrides.get(key)
         return current if value in {None, "", "config"} else value.lower() == "true"
 
+    # The dispatch form uses "config" as a sentinel meaning that this run keeps the persisted value.
+    # Treating the sentinel as a numeric depth would raise before synchronization starts.
     depth: int | str = config.git.depth
-    if overrides.get("git_depth"):
-        depth_value = overrides["git_depth"]
+    depth_value = overrides.get("git_depth")
+    if depth_value not in {None, "", "config"}:
         depth = depth_value if depth_value == "full" else int(depth_value)
+
+    # Mode and branch scope use the same sentinel semantics as depth.
+    mode_value = overrides.get("git_mode")
+    branches_value = overrides.get("git_branches")
     git = GitConfig(
-        mode=overrides.get("git_mode") or config.git.mode,
-        branches=overrides.get("git_branches") or config.git.branches,
+        mode=config.git.mode if mode_value in {None, "", "config"} else mode_value,
+        branches=config.git.branches if branches_value in {None, "", "config"} else branches_value,
         depth=depth,
         tags=config.git.tags,
         pr_refs=config.git.pr_refs,

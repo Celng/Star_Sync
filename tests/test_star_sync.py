@@ -233,6 +233,21 @@ class StarMirrorTests(unittest.TestCase):
         self.assertFalse(config.platform.wiki.enabled)
         self.assertFalse(config.platform.releases.enabled)
 
+    def test_dispatch_config_sentinel_keeps_git_configuration(self):
+        """The default dispatch sentinel leaves all persisted Git settings unchanged."""
+        config = load_config(
+            ".star-sync/config.json",
+            {
+                "git_mode": "config",
+                "git_branches": "config",
+                "git_depth": "config",
+            },
+        )
+        self.assertEqual(config.git.mode, "branch_latest")
+        self.assertEqual(config.git.branches, "default")
+        self.assertEqual(config.git.depth, 1)
+
+
     def test_dispatch_overrides_enable_platform_objects_for_one_run(self):
         """Workflow inputs can enable selected platform objects without editing config."""
         config = load_config(".star-sync/config.json", {"pull_requests": "true", "wiki": "true", "git_depth": "full"})
