@@ -75,7 +75,7 @@ class GitHubClient:
         accept: str = "application/vnd.github+json",
     ) -> tuple[int, dict[str, str], Any]:
         """Send an API request with bounded retries for rate limits and server errors."""
-        body = json.dumps(payload).encode("utf-8-sig") if payload is not None else None
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
         headers = {
             "Accept": accept,
             "Authorization": f"Bearer {self.token}",

@@ -46,6 +46,32 @@ class FakeTransport:
 class StarMirrorTests(unittest.TestCase):
     """Cover the behavior that protects remote mirrors from accidental loss."""
 
+    def test_json_request_body_has_no_utf8_bom(self):
+        """GitHub API request bodies remain standard UTF-8 JSON without a byte-order mark."""
+        captured = {}
+        response_payload = {
+            "id": 2,
+            "full_name": "me/project_mirror",
+            "name": "project_mirror",
+            "owner": {"login": "me"},
+            "clone_url": "https://github.com/me/project_mirror.git",
+            "html_url": "https://github.com/me/project_mirror",
+            "default_branch": "main",
+            "private": True,
+        }
+
+        def transport(method, path, body, headers):
+            """Capture the request body and return a valid repository response."""
+            captured["body"] = body
+            return 201, {}, json.dumps(response_payload).encode()
+
+        client = GitHubClient("token", request_function=transport)
+        client.create_private_repository("project_mirror", "mirror")
+
+        self.assertIsNotNone(captured["body"])
+        self.assertFalse(captured["body"].startswith(b"\xef\xbb\xbf"))
+        self.assertEqual(json.loads(captured["body"])["private"], True)
+
     def test_starred_repository_pagination_reads_multiple_pages(self):
         """The starred endpoint is read until its short final page."""
         first_page = [
