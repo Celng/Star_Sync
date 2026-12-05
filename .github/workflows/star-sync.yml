@@ -1,7 +1,70 @@
-﻿name: Sync starred repositories
+name: Sync starred repositories
 
 on:
   workflow_dispatch:
+    inputs:
+      git_mode:
+        description: "Git mode, config keeps the repository default"
+        required: false
+        default: "config"
+      git_branches:
+        description: "default, all, or a branch name"
+        required: false
+        default: "config"
+      git_depth:
+        description: "Positive depth, full, or config"
+        required: false
+        default: "config"
+      pull_requests:
+        description: "Enable Pull Request migration for this run"
+        type: choice
+        options: [config, true, false]
+        required: false
+        default: config
+      issues:
+        description: "Enable Issue migration for this run"
+        type: choice
+        options: [config, true, false]
+        required: false
+        default: config
+      issue_comments:
+        description: "Enable Issue comment migration for this run"
+        type: choice
+        options: [config, true, false]
+        required: false
+        default: config
+      wiki:
+        description: "Enable Wiki migration for this run"
+        type: choice
+        options: [config, true, false]
+        required: false
+        default: config
+      releases:
+        description: "Enable Release migration for this run"
+        type: choice
+        options: [config, true, false]
+        required: false
+        default: config
+      time_mode:
+        description: "Global time filter, config, all, before, after, or between"
+        required: false
+        default: "config"
+      time_field:
+        description: "Global time field, for example updated_at or published_at"
+        required: false
+        default: "config"
+      time_at:
+        description: "Time boundary for before or after in ISO-8601 format"
+        required: false
+        default: ""
+      time_from:
+        description: "Start time for between in ISO-8601 format"
+        required: false
+        default: ""
+      time_to:
+        description: "End time for between in ISO-8601 format"
+        required: false
+        default: ""
   
   schedule:
     - cron: "0 18 * * *"
@@ -43,6 +106,19 @@ jobs:
         run: python sync.py
         env:
           STAR_SYNC_TOKEN: ${{ secrets.STAR_SYNC_TOKEN }}
+          SYNC_GIT_MODE: ${{ inputs.git_mode }}
+          SYNC_GIT_BRANCHES: ${{ inputs.git_branches }}
+          SYNC_GIT_DEPTH: ${{ inputs.git_depth }}
+          SYNC_PULL_REQUESTS: ${{ inputs.pull_requests }}
+          SYNC_ISSUES: ${{ inputs.issues }}
+          SYNC_ISSUE_COMMENTS: ${{ inputs.issue_comments }}
+          SYNC_WIKI: ${{ inputs.wiki }}
+          SYNC_RELEASES: ${{ inputs.releases }}
+          SYNC_TIME_MODE: ${{ inputs.time_mode }}
+          SYNC_TIME_FIELD: ${{ inputs.time_field }}
+          SYNC_TIME_AT: ${{ inputs.time_at }}
+          SYNC_TIME_FROM: ${{ inputs.time_from }}
+          SYNC_TIME_TO: ${{ inputs.time_to }}
 
       - name: Commit control index
         run: |

@@ -1,4 +1,4 @@
-﻿"""Persistent control-repository index handling."""
+"""Persistent control-repository index handling."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class IndexStore:
     def save(self, records: dict[int, MirrorRecord]) -> None:
         """Write the index atomically with stable formatting."""
         payload: dict[str, Any] = {
-            "schema_version": 1,
+            "schema_version": 2,
             "repositories": {
                 str(repository_id): record.to_dict()
                 for repository_id, record in sorted(records.items())

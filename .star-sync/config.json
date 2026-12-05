@@ -1,5 +1,21 @@
 ﻿{
-  "schema_version": 1,
+  "_help": {
+    "description": "GitHub Star 镜像同步配置。带下划线的帮助字段不会参与同步。",
+    "git.mode": "branch_latest=按选定分支只同步最新版本，branch_history=保留指定深度历史，full_mirror=完整引用和历史。",
+    "git.branches": "default=源仓库 API 返回的默认分支，all=全部分支，也可以填写分支名数组。",
+    "git.depth": "正整数表示保留最近提交数，full 表示保留完整历史。",
+    "git.tags": "none=不复制标签，all=复制全部标签，也可以填写标签名数组。",
+    "platform.*.enabled": "平台对象默认关闭，改为 true 后才会迁移对应对象。",
+    "time.mode": "all=全部，before=早于 at，after=晚于 at，between=位于 from 和 to 闭区间。",
+    "time.field": "默认使用 updated_at。Release 建议使用 published_at，Wiki 使用 updated_at。",
+    "time.example": "{\"mode\":\"between\",\"field\":\"updated_at\",\"from\":\"2026-01-01T00:00:00Z\",\"to\":\"2026-12-31T23:59:59Z\"}",
+    "pull_requests": "仅当镜像中同时存在 head/base 分支且提交关系有效时迁移，否则跳过。",
+    "issues.comments": "只处理进入 Issue 时间范围的 Issue，其评论再按 comments.time 筛选。",
+    "wiki.history": "revisions=保留 Wiki 历史版本，latest=只保留筛选范围内最新页面状态。",
+    "releases.assets": "none=不复制附件，all=下载并上传 Release 附件。默认 none。",
+    "workflow_dispatch": "手动运行时可覆盖 Git 模式、分支、深度和平台对象开关，config 表示沿用配置文件。"
+  },
+  "schema_version": 2,
   "deletion_guard": {
     "enabled": true,
     "max_deleted_files": 100,
@@ -7,5 +23,40 @@
     "fail_workflow": false
   },
   "schedule": "0 18 * * *",
-  "git_command_timeout_seconds": 600
+  "git_command_timeout_seconds": 600,
+  "git": {
+    "mode": "branch_latest",
+    "branches": "default",
+    "depth": 1,
+    "tags": "none",
+    "pr_refs": "none",
+    "submodules": "none"
+  },
+  "platform": {
+    "pull_requests": {
+      "enabled": false,
+      "time": { "mode": "all" },
+      "comments": { "enabled": false, "time": { "mode": "all" } },
+      "reviews": { "enabled": false, "time": { "mode": "all" } }
+    },
+    "issues": {
+      "enabled": false,
+      "states": "all",
+      "time": { "mode": "all" }
+    },
+    "issue_comments": {
+      "enabled": false,
+      "time": { "mode": "all" }
+    },
+    "wiki": {
+      "enabled": false,
+      "time": { "mode": "all" },
+      "history": "revisions"
+    },
+    "releases": {
+      "enabled": false,
+      "time": { "mode": "all", "field": "published_at" },
+      "assets": "none"
+    }
+  }
 }

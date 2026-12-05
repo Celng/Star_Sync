@@ -1,9 +1,12 @@
-﻿"""Configuration and domain records for the Star mirror synchronizer."""
+"""Configuration and domain records for the Star mirror synchronizer."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
+import json
 
 
 @dataclass(frozen=True)
@@ -17,12 +20,115 @@ class DeletionGuardConfig:
 
 
 @dataclass(frozen=True)
+class TimeFilter:
+    """Represent the supported before, after, between, and unrestricted time filters."""
+
+    mode: str = "all"
+    field: str = "updated_at"
+    at: str | None = None
+    from_time: str | None = None
+    to: str | None = None
+
+    def matches(self, payload: dict[str, Any]) -> bool:
+        """Return whether one GitHub object falls inside this filter's time range."""
+        if self.mode == "all":
+            return True
+        value = payload.get(self.field)
+        if not value:
+            return False
+        object_time = _parse_timestamp(str(value))
+        if self.mode in {"before", "after"}:
+            if not self.at:
+                return False
+            boundary = _parse_timestamp(self.at)
+            return object_time < boundary if self.mode == "before" else object_time > boundary
+        if self.mode == "between":
+            if not self.from_time or not self.to:
+                return False
+            return _parse_timestamp(self.from_time) <= object_time <= _parse_timestamp(self.to)
+        raise ValueError(f"unsupported time filter mode: {self.mode}")
+
+    def summary(self) -> str:
+        """Return a safe compact representation for logs and the control index."""
+        if self.mode == "all":
+            return f"{self.field}:all"
+        if self.mode in {"before", "after"}:
+            return f"{self.field}:{self.mode}:{self.at}"
+        return f"{self.field}:between:{self.from_time}/{self.to}"
+
+
+@dataclass(frozen=True)
+class GitConfig:
+    """Define which branches, history, tags, and Git references are copied."""
+
+    mode: str = "branch_latest"
+    branches: str | tuple[str, ...] = "default"
+    depth: int | str = 1
+    tags: str | tuple[str, ...] = "none"
+    pr_refs: str = "none"
+    submodules: str = "none"
+
+
+@dataclass(frozen=True)
+class PullRequestConfig:
+    """Define Pull Request object, comment, and review migration switches."""
+
+    enabled: bool = False
+    time: TimeFilter = field(default_factory=TimeFilter)
+    comments_enabled: bool = False
+    comments_time: TimeFilter = field(default_factory=TimeFilter)
+    reviews_enabled: bool = False
+    reviews_time: TimeFilter = field(default_factory=TimeFilter)
+
+
+@dataclass(frozen=True)
+class IssueConfig:
+    """Define Issue and Issue comment migration switches and filters."""
+
+    enabled: bool = False
+    states: str = "all"
+    time: TimeFilter = field(default_factory=TimeFilter)
+    comments_enabled: bool = False
+    comments_time: TimeFilter = field(default_factory=TimeFilter)
+
+
+@dataclass(frozen=True)
+class WikiConfig:
+    """Define Wiki history migration and its independent time filter."""
+
+    enabled: bool = False
+    time: TimeFilter = field(default_factory=TimeFilter)
+    history: str = "revisions"
+
+
+@dataclass(frozen=True)
+class ReleaseConfig:
+    """Define Release migration, time filtering, and optional asset copying."""
+
+    enabled: bool = False
+    time: TimeFilter = field(default_factory=TimeFilter)
+    assets: str = "none"
+
+
+@dataclass(frozen=True)
+class PlatformConfig:
+    """Group all GitHub platform object migration settings."""
+
+    pull_requests: PullRequestConfig = field(default_factory=PullRequestConfig)
+    issues: IssueConfig = field(default_factory=IssueConfig)
+    wiki: WikiConfig = field(default_factory=WikiConfig)
+    releases: ReleaseConfig = field(default_factory=ReleaseConfig)
+
+
+@dataclass(frozen=True)
 class SyncConfig:
     """Hold runtime configuration loaded from the control repository."""
 
     deletion_guard: DeletionGuardConfig = field(default_factory=DeletionGuardConfig)
     schedule: str = "0 18 * * *"
     git_command_timeout_seconds: int = 600
+    git: GitConfig = field(default_factory=GitConfig)
+    platform: PlatformConfig = field(default_factory=PlatformConfig)
 
 
 @dataclass(frozen=True)
@@ -73,6 +179,7 @@ class MirrorRecord:
     status: str = "starred"
     last_warning: str | None = None
     last_error: str | None = None
+    platform_objects: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "MirrorRecord":
@@ -97,6 +204,7 @@ class MirrorRecord:
             status=str(payload.get("status") or "starred"),
             last_warning=payload.get("last_warning"),
             last_error=payload.get("last_error"),
+            platform_objects=dict(payload.get("platform_objects") or {}),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -117,6 +225,7 @@ class MirrorRecord:
             "status": self.status,
             "last_warning": self.last_warning,
             "last_error": self.last_error,
+            "platform_objects": self.platform_objects,
         }
 
 
@@ -146,17 +255,47 @@ class SyncResult:
     warning: str | None = None
 
 
-def load_config(path: str) -> SyncConfig:
-    """Load synchronization settings from a JSON configuration file."""
-    import json
-    from pathlib import Path
+def _parse_timestamp(value: str) -> datetime:
+    """Parse GitHub's ISO-8601 timestamps into timezone-aware UTC values."""
+    normalized = value.replace("Z", "+00:00")
+    parsed = datetime.fromisoformat(normalized)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
+
+def _time_filter(payload: dict[str, Any] | None, default_field: str = "updated_at") -> TimeFilter:
+    """Build a time filter from JSON while accepting missing legacy configuration."""
+    data = payload or {}
+    return TimeFilter(
+        mode=str(data.get("mode") or "all"),
+        field=str(data.get("field") or default_field),
+        at=data.get("at"),
+        from_time=data.get("from"),
+        to=data.get("to"),
+    )
+
+
+def _branch_value(value: Any, default: str) -> str | tuple[str, ...]:
+    """Normalize a branch or tag selector into a scalar or immutable name tuple."""
+    if isinstance(value, list):
+        return tuple(str(item) for item in value)
+    return str(value or default)
+
+
+def load_config(path: str, overrides: dict[str, str] | None = None) -> SyncConfig:
+    """Load JSON configuration and apply optional one-run Workflow overrides."""
     config_path = Path(path)
-    if not config_path.exists():
-        return SyncConfig()
-    payload = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    payload = json.loads(config_path.read_text(encoding="utf-8-sig")) if config_path.exists() else {}
     guard = payload.get("deletion_guard") or {}
-    return SyncConfig(
+    git_data = payload.get("git") or {}
+    platform = payload.get("platform") or {}
+    pull_data = platform.get("pull_requests") or {}
+    issue_data = platform.get("issues") or {}
+    issue_comments = platform.get("issue_comments") or {}
+    wiki_data = platform.get("wiki") or {}
+    release_data = platform.get("releases") or {}
+    config = SyncConfig(
         deletion_guard=DeletionGuardConfig(
             enabled=bool(guard.get("enabled", True)),
             max_deleted_files=int(guard.get("max_deleted_files", 100)),
@@ -165,4 +304,109 @@ def load_config(path: str) -> SyncConfig:
         ),
         schedule=str(payload.get("schedule") or "0 18 * * *"),
         git_command_timeout_seconds=int(payload.get("git_command_timeout_seconds", 600)),
+        git=GitConfig(
+            mode=str(git_data.get("mode") or "branch_latest"),
+            branches=_branch_value(git_data.get("branches"), "default"),
+            depth=git_data.get("depth", 1),
+            tags=_branch_value(git_data.get("tags"), "none"),
+            pr_refs=str(git_data.get("pr_refs") or "none"),
+            submodules=str(git_data.get("submodules") or "none"),
+        ),
+        platform=PlatformConfig(
+            pull_requests=PullRequestConfig(
+                enabled=bool(pull_data.get("enabled", False)),
+                time=_time_filter(pull_data.get("time")),
+                comments_enabled=bool((pull_data.get("comments") or {}).get("enabled", False)),
+                comments_time=_time_filter((pull_data.get("comments") or {}).get("time")),
+                reviews_enabled=bool((pull_data.get("reviews") or {}).get("enabled", False)),
+                reviews_time=_time_filter((pull_data.get("reviews") or {}).get("time")),
+            ),
+            issues=IssueConfig(
+                enabled=bool(issue_data.get("enabled", False)),
+                states=str(issue_data.get("states") or "all"),
+                time=_time_filter(issue_data.get("time")),
+                comments_enabled=bool(issue_comments.get("enabled", False)),
+                comments_time=_time_filter(issue_comments.get("time")),
+            ),
+            wiki=WikiConfig(
+                enabled=bool(wiki_data.get("enabled", False)),
+                time=_time_filter(wiki_data.get("time"), "updated_at"),
+                history=str(wiki_data.get("history") or "revisions"),
+            ),
+            releases=ReleaseConfig(
+                enabled=bool(release_data.get("enabled", False)),
+                time=_time_filter(release_data.get("time"), "published_at"),
+                assets=str(release_data.get("assets") or "none"),
+            ),
+        ),
+    )
+    return apply_overrides(config, overrides or {})
+
+
+def apply_overrides(config: SyncConfig, overrides: dict[str, str]) -> SyncConfig:
+    """Return a copy of configuration with non-empty one-run Workflow inputs applied."""
+    if not overrides:
+        return config
+
+    def override_bool(current: bool, key: str) -> bool:
+        """Convert a dispatch boolean while preserving config when no value was supplied."""
+        value = overrides.get(key)
+        return current if value in {None, "", "config"} else value.lower() == "true"
+
+    depth: int | str = config.git.depth
+    if overrides.get("git_depth"):
+        depth_value = overrides["git_depth"]
+        depth = depth_value if depth_value == "full" else int(depth_value)
+    git = GitConfig(
+        mode=overrides.get("git_mode") or config.git.mode,
+        branches=overrides.get("git_branches") or config.git.branches,
+        depth=depth,
+        tags=config.git.tags,
+        pr_refs=config.git.pr_refs,
+        submodules=config.git.submodules,
+    )
+    def override_time(current: TimeFilter) -> TimeFilter:
+        """Apply optional global dispatch time inputs while preserving per-object fields."""
+        mode_value = overrides.get("time_mode")
+        field_value = overrides.get("time_field")
+        mode = current.mode if mode_value in {None, "", "config"} else mode_value
+        field = current.field if field_value in {None, "", "config"} else field_value
+        at = overrides.get("time_at") or current.at
+        from_time = overrides.get("time_from") or current.from_time
+        to = overrides.get("time_to") or current.to
+        return TimeFilter(mode=mode, field=field, at=at, from_time=from_time, to=to)
+
+    platform = PlatformConfig(
+        pull_requests=PullRequestConfig(
+            enabled=override_bool(config.platform.pull_requests.enabled, "pull_requests"),
+            time=override_time(config.platform.pull_requests.time),
+            comments_enabled=config.platform.pull_requests.comments_enabled,
+            comments_time=override_time(config.platform.pull_requests.comments_time),
+            reviews_enabled=config.platform.pull_requests.reviews_enabled,
+            reviews_time=override_time(config.platform.pull_requests.reviews_time),
+        ),
+        issues=IssueConfig(
+            enabled=override_bool(config.platform.issues.enabled, "issues"),
+            states=config.platform.issues.states,
+            time=override_time(config.platform.issues.time),
+            comments_enabled=override_bool(config.platform.issues.comments_enabled, "issue_comments"),
+            comments_time=override_time(config.platform.issues.comments_time),
+        ),
+        wiki=WikiConfig(
+            enabled=override_bool(config.platform.wiki.enabled, "wiki"),
+            time=override_time(config.platform.wiki.time),
+            history=config.platform.wiki.history,
+        ),
+        releases=ReleaseConfig(
+            enabled=override_bool(config.platform.releases.enabled, "releases"),
+            time=override_time(config.platform.releases.time),
+            assets=config.platform.releases.assets,
+        ),
+    )
+    return SyncConfig(
+        deletion_guard=config.deletion_guard,
+        schedule=config.schedule,
+        git_command_timeout_seconds=config.git_command_timeout_seconds,
+        git=git,
+        platform=platform,
     )

@@ -1,4 +1,4 @@
-﻿"""Synchronization orchestration and GitHub Actions reporting."""
+"""Synchronization orchestration and GitHub Actions reporting."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from .github import GitHubClient, GitHubAPIError
 from .index import IndexStore
 from .models import MirrorRecord, Repository, SyncConfig, SyncResult
 from .naming import choose_mirror
+from .platform_sync import PlatformSynchronizer
 
 
 class SyncEngine:
@@ -30,6 +31,7 @@ class SyncEngine:
         self.git_mirror = git_mirror
         self.index_store = index_store
         self.config = config
+        self.platform = PlatformSynchronizer(client, git_mirror)
         self.now = now_function or self._utc_now
         self.output = output or sys.stdout
         self.results: list[SyncResult] = []
@@ -129,6 +131,7 @@ class SyncEngine:
                 mirror,
                 existing=existing,
                 guard=self.config.deletion_guard,
+                git_config=self.config.git,
             )
             if status == "deletion_guarded":
                 self.guard_triggered = True
@@ -143,13 +146,30 @@ class SyncEngine:
                 self._warn(warning)
                 return
 
-            self.client.update_default_branch(mirror, source.default_branch)
+            platform = self.config.platform
+            features = {}
+            if platform.pull_requests.enabled or platform.issues.enabled:
+                features["has_issues"] = True
+            if platform.wiki.enabled:
+                features["has_wiki"] = True
+            if features:
+                self.client.update_repository_features(mirror, **features)
+            platform_report = self.platform.sync(source, mirror, record, platform, refs)
+            if f"refs/heads/{source.default_branch}" in refs:
+                self.client.update_default_branch(mirror, source.default_branch)
             record.status = "starred"
             record.last_synced_at = timestamp
             record.last_source_refs = refs
             record.last_source_head = head
             record.last_warning = None
-            self.results.append(SyncResult(source.full_name, mirror.full_name, status, "mirror synchronized"))
+            self.results.append(
+                SyncResult(
+                    source.full_name,
+                    mirror.full_name,
+                    status,
+                    f"mirror synchronized; {platform_report.summary()}",
+                )
+            )
             self._log(f"sync-done: {source.full_name} -> {mirror.full_name} ({time.monotonic() - started:.1f}s)")
         except (GitHubAPIError, RuntimeError, OSError) as error:
             record.status = "error"

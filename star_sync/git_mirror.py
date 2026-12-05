@@ -1,4 +1,4 @@
-﻿"""Git operations for complete, authenticated mirror synchronization."""
+"""Git operations for complete, authenticated mirror synchronization."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .models import DeletionGuardConfig, DeletionReport, Repository
+from .models import DeletionGuardConfig, DeletionReport, GitConfig, Repository, TimeFilter
 
 
 class GitCommandError(RuntimeError):
@@ -90,6 +90,51 @@ class GitMirror:
     def clone_mirror(self, repository: Repository, destination: Path) -> None:
         """Clone all refs from a source or target repository into a bare mirror directory."""
         self._command(["clone", "--mirror", self._remote_url(repository), str(destination)])
+
+    def _source_branches(self, repository: Repository, config: GitConfig) -> list[str]:
+        """Resolve the configured branch selector against the source repository's refs."""
+        if isinstance(config.branches, tuple):
+            return list(config.branches)
+        if config.branches == "default":
+            return [repository.default_branch]
+        if config.branches == "all":
+            output = self._command(["ls-remote", "--heads", self._remote_url(repository)])
+            return [line.split("refs/heads/", 1)[1] for line in output.splitlines() if "refs/heads/" in line]
+        return [str(config.branches)]
+
+    def _fetch_source(self, repository: Repository, destination: Path, config: GitConfig | None) -> None:
+        """Create a source bare repository and fetch only the configured refs when requested."""
+        if config is None or (
+            config.mode == "full_mirror"
+            and config.branches == "all"
+            and config.tags == "all"
+        ):
+            self.clone_mirror(repository, destination)
+            return
+        self._command(["init", "--bare", str(destination)])
+        branches = self._source_branches(repository, config)
+        depth = config.depth if config.depth != "full" else None
+        for branch in branches:
+            refspec = f"+refs/heads/{branch}:refs/heads/{branch}"
+            fetch_args = ["fetch"]
+            if config.tags == "none" or isinstance(config.tags, tuple):
+                fetch_args.append("--no-tags")
+            if depth is not None:
+                fetch_args.extend(["--depth", str(depth)])
+            fetch_args.extend([self._remote_url(repository), refspec])
+            self._command(fetch_args, cwd=destination)
+        if config.tags == "all":
+            fetch_args = ["fetch"]
+            if depth is not None:
+                fetch_args.extend(["--depth", str(depth)])
+            fetch_args.extend([self._remote_url(repository), "+refs/tags/*:refs/tags/*"])
+            self._command(fetch_args, cwd=destination)
+        elif isinstance(config.tags, tuple):
+            for tag in config.tags:
+                self._command(
+                    ["fetch", self._remote_url(repository), f"+refs/tags/{tag}:refs/tags/{tag}"],
+                    cwd=destination,
+                )
 
     def push_mirror(self, source_directory: Path, mirror: Repository) -> None:
         """Push every source ref to the private mirror, retrying one transient push conflict."""
@@ -211,13 +256,14 @@ class GitMirror:
         mirror: Repository,
         existing: bool,
         guard: DeletionGuardConfig,
+        git_config: GitConfig | None = None,
     ) -> tuple[str, DeletionReport, dict[str, str], str | None]:
-        """Prepare, guard, and push one complete mirror update."""
+        """Prepare, guard, and push one configured mirror update."""
         with self._temporary_directory(prefix="star-sync-") as temporary_directory:
             root = Path(temporary_directory)
             source_directory = root / "source.git"
             target_directory = root / "target.git"
-            self.clone_mirror(source, source_directory)
+            self._fetch_source(source, source_directory, git_config)
             report = DeletionReport(0, 0, 0.0, ())
             if existing:
                 self.clone_mirror(mirror, target_directory)
@@ -241,6 +287,29 @@ class GitMirror:
             self.push_mirror(source_directory, mirror)
             refs, head = self.ref_summary(source_directory, source.default_branch)
             return "updated", report, refs, head
+
+    def sync_wiki(self, source: Repository, mirror: Repository, existing: bool, time_filter: TimeFilter) -> str:
+        """Copy the dedicated Wiki Git repository while retaining selected revision history."""
+        with self._temporary_directory(prefix="star-sync-wiki-") as temporary_directory:
+            root = Path(temporary_directory)
+            source_directory = root / "source.wiki.git"
+            target_directory = root / "target.wiki.git"
+            wiki_config = GitConfig(mode="full_mirror", branches=("master",), depth="full", tags="all")
+            self._fetch_source(source, source_directory, wiki_config)
+            # Wiki history is retained in full. The time filter is evaluated by the caller
+            # for reporting, because truncating the Git ref would destroy older revisions.
+            if time_filter.mode != "all":
+                revision_times = self._command(["log", "--format=%cI", "refs/heads/master"], cwd=source_directory)
+                if not any(
+                    time_filter.matches({"updated_at": value})
+                    for value in revision_times.splitlines()
+                    if value.strip()
+                ):
+                    return "skipped"
+            if existing:
+                self.clone_mirror(mirror, target_directory)
+            self.push_mirror(source_directory, mirror)
+            return "updated"
 
 
 

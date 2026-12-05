@@ -1,4 +1,4 @@
-﻿"""Small GitHub REST client using Python's standard library."""
+"""Small GitHub REST client using Python's standard library."""
 
 from __future__ import annotations
 
@@ -182,6 +182,170 @@ class GitHubClient:
             f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(name)}",
             {"default_branch": branch},
         )
+
+    @staticmethod
+    def _repo_path(repository: Repository, suffix: str = "") -> str:
+        """Build a URL-escaped repository API path for object operations."""
+        owner, name = repository.full_name.split("/", 1)
+        return f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(name)}{suffix}"
+
+    def update_repository_features(self, repository: Repository, **features: bool) -> None:
+        """Enable target GitHub features required by selected platform object types."""
+        if features:
+            self._request("PATCH", self._repo_path(repository), features)
+
+    def _list_pages(self, path: str) -> list[dict[str, Any]]:
+        """Read every page from an endpoint that returns a JSON object array."""
+        page = 1
+        results: list[dict[str, Any]] = []
+        while True:
+            separator = "&" if "?" in path else "?"
+            _, _, payload = self._request("GET", f"{path}{separator}per_page=100&page={page}")
+            if not payload:
+                return results
+            results.extend(payload)
+            if len(payload) < 100:
+                return results
+            page += 1
+
+    def list_pull_requests(self, repository: Repository) -> list[dict[str, Any]]:
+        """List all Pull Requests, including closed and merged records."""
+        return self._list_pages(self._repo_path(repository, "/pulls?state=all"))
+
+    def list_issues(self, repository: Repository, state: str = "all") -> list[dict[str, Any]]:
+        """List all Issue API records, leaving Pull Request filtering to the caller."""
+        return self._list_pages(self._repo_path(repository, f"/issues?state={urllib.parse.quote(state)}"))
+
+    def list_issue_comments(self, repository: Repository, issue_number: int) -> list[dict[str, Any]]:
+        """List comments belonging to one Issue or Pull Request conversation."""
+        return self._list_pages(self._repo_path(repository, f"/issues/{issue_number}/comments"))
+
+    def list_reviews(self, repository: Repository, pull_number: int) -> list[dict[str, Any]]:
+        """List Pull Request reviews for complete PR object migration."""
+        return self._list_pages(self._repo_path(repository, f"/pulls/{pull_number}/reviews"))
+
+    def list_review_comments(self, repository: Repository, pull_number: int) -> list[dict[str, Any]]:
+        """List inline review comments for one Pull Request."""
+        return self._list_pages(self._repo_path(repository, f"/pulls/{pull_number}/comments"))
+
+    def list_releases(self, repository: Repository) -> list[dict[str, Any]]:
+        """List published, draft, and prerelease records for one repository."""
+        return self._list_pages(self._repo_path(repository, "/releases"))
+
+    def create_pull_request(self, repository: Repository, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a Pull Request using real target-repository head and base branches."""
+        _, _, result = self._request("POST", self._repo_path(repository, "/pulls"), payload)
+        return result
+
+    def update_pull_request(self, repository: Repository, number: int, payload: dict[str, Any]) -> dict[str, Any]:
+        """Update writable Pull Request fields on an existing target object."""
+        _, _, result = self._request("PATCH", self._repo_path(repository, f"/pulls/{number}"), payload)
+        return result
+
+    def create_issue(self, repository: Repository, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create an Issue in the mirror repository."""
+        _, _, result = self._request("POST", self._repo_path(repository, "/issues"), payload)
+        return result
+
+    def update_issue(self, repository: Repository, number: int, payload: dict[str, Any]) -> dict[str, Any]:
+        """Update writable Issue fields on an existing mirror Issue."""
+        _, _, result = self._request("PATCH", self._repo_path(repository, f"/issues/{number}"), payload)
+        return result
+
+    def create_comment(self, repository: Repository, issue_number: int, body: str) -> dict[str, Any]:
+        """Create one Issue or Pull Request conversation comment."""
+        _, _, result = self._request(
+            "POST",
+            self._repo_path(repository, f"/issues/{issue_number}/comments"),
+            {"body": body},
+        )
+        return result
+
+    def update_comment(self, repository: Repository, comment_id: int, body: str) -> dict[str, Any]:
+        """Update one existing conversation comment by its target ID."""
+        _, _, result = self._request("PATCH", self._repo_path(repository, f"/issues/comments/{comment_id}"), {"body": body})
+        return result
+
+    def replace_labels(self, repository: Repository, issue_number: int, labels: list[str]) -> None:
+        """Replace target labels with source label names that are available or creatable."""
+        self._request("PUT", self._repo_path(repository, f"/issues/{issue_number}/labels"), {"labels": labels})
+
+    def list_milestones(self, repository: Repository) -> list[dict[str, Any]]:
+        """List target milestones used to map source milestone titles."""
+        return self._list_pages(self._repo_path(repository, "/milestones?state=all"))
+
+    def create_milestone(self, repository: Repository, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a target milestone when the source title is absent."""
+        _, _, result = self._request("POST", self._repo_path(repository, "/milestones"), payload)
+        return result
+
+    def request_reviewers(self, repository: Repository, pull_number: int, reviewers: list[str]) -> None:
+        """Request reviewers whose account names are valid in the target repository."""
+        if reviewers:
+            self._request(
+                "POST",
+                self._repo_path(repository, f"/pulls/{pull_number}/requested_reviewers"),
+                {"reviewers": reviewers, "team_reviewers": []},
+            )
+
+    def create_release(self, repository: Repository, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a Release object from writable source metadata."""
+        _, _, result = self._request("POST", self._repo_path(repository, "/releases"), payload)
+        return result
+
+    def update_release(self, repository: Repository, release_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+        """Update a target Release without deleting source-absent releases."""
+        _, _, result = self._request("PATCH", self._repo_path(repository, f"/releases/{release_id}"), payload)
+        return result
+
+    def copy_release_asset(self, source_asset: dict[str, Any], target_release: dict[str, Any]) -> dict[str, Any]:
+        """Download one source Release asset and upload it to the target Release."""
+        source_url = str(source_asset.get("browser_download_url") or "")
+        upload_url = str(target_release.get("upload_url") or "").split("{", 1)[0]
+        name = str(source_asset.get("name") or "")
+        if not source_url or not upload_url or not name:
+            raise GitHubAPIError(422, "release asset metadata is incomplete", "/releases/assets")
+        request = urllib.request.Request(
+            source_url,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/octet-stream",
+                "User-Agent": "github-star-mirror/1.0",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                content = response.read()
+        except (urllib.error.HTTPError, urllib.error.URLError) as error:
+            raise GitHubAPIError(getattr(error, "code", 599), "release asset download failed", source_url) from error
+        url = f"{upload_url}?{urllib.parse.urlencode({'name': name})}"
+        request = urllib.request.Request(
+            url,
+            data=content,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+                "Content-Type": str(source_asset.get("content_type") or "application/octet-stream"),
+                "User-Agent": "github-star-mirror/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return json.loads(response.read().decode("utf-8-sig"))
+        except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError) as error:
+            raise GitHubAPIError(getattr(error, "code", 599), "release asset upload failed", upload_url) from error
+
+    def create_review(self, repository: Repository, pull_number: int, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a Pull Request review against a commit that exists in the mirror."""
+        _, _, result = self._request("POST", self._repo_path(repository, f"/pulls/{pull_number}/reviews"), payload)
+        return result
+
+    def create_review_comment(self, repository: Repository, pull_number: int, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create an inline review comment when the source location is still valid."""
+        _, _, result = self._request("POST", self._repo_path(repository, f"/pulls/{pull_number}/comments"), payload)
+        return result
+
     def create_private_repository(self, name: str, description: str) -> Repository:
         """Create one private repository for a source mirror."""
         _, _, payload = self._request(

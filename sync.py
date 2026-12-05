@@ -1,4 +1,4 @@
-﻿"""Command-line entry point for the GitHub Star mirror synchronizer."""
+"""Command-line entry point for the GitHub Star mirror synchronizer."""
 
 from __future__ import annotations
 
@@ -29,7 +29,23 @@ def main(argv: list[str] | None = None) -> int:
     if not token:
         print(f"::error::missing required environment variable {args.token_env}", file=sys.stderr)
         return 2
-    config = load_config(args.config)
+    override_names = {
+        "git_mode": "SYNC_GIT_MODE",
+        "git_branches": "SYNC_GIT_BRANCHES",
+        "git_depth": "SYNC_GIT_DEPTH",
+        "pull_requests": "SYNC_PULL_REQUESTS",
+        "issues": "SYNC_ISSUES",
+        "issue_comments": "SYNC_ISSUE_COMMENTS",
+        "wiki": "SYNC_WIKI",
+        "releases": "SYNC_RELEASES",
+        "time_mode": "SYNC_TIME_MODE",
+        "time_field": "SYNC_TIME_FIELD",
+        "time_at": "SYNC_TIME_AT",
+        "time_from": "SYNC_TIME_FROM",
+        "time_to": "SYNC_TIME_TO",
+    }
+    overrides = {key: os.environ.get(name, "") for key, name in override_names.items()}
+    config = load_config(args.config, overrides)
     client = GitHubClient(token)
     git_mirror = GitMirror(token, command_timeout_seconds=config.git_command_timeout_seconds)
     engine = SyncEngine(client, git_mirror, IndexStore(args.index), config)

@@ -1,4 +1,4 @@
-﻿"""Tests for naming, API pagination, deletion protection, and state retention."""
+"""Tests for naming, API pagination, deletion protection, and state retention."""
 
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ from pathlib import Path
 from star_sync.github import GitHubClient
 from star_sync.git_mirror import GitMirror
 from star_sync.index import IndexStore
-from star_sync.models import DeletionGuardConfig, MirrorRecord, Repository, SyncConfig
+from star_sync.models import DeletionGuardConfig, MirrorRecord, Repository, SyncConfig, TimeFilter, load_config
 from star_sync.naming import choose_mirror
+from star_sync.platform_sync import PlatformSynchronizer
 
 
 def repository(repository_id: int, full_name: str, default_branch: str = "main") -> Repository:
@@ -220,7 +221,50 @@ class StarMirrorTests(unittest.TestCase):
         config = SyncConfig(git_command_timeout_seconds=600)
         self.assertEqual(config.git_command_timeout_seconds, 600)
 
+    def test_default_config_keeps_git_latest_branch_and_disables_platform_objects(self):
+        """The shipped configuration uses the confirmed low-cost default behavior."""
+        config = load_config(".star-sync/config.json")
+        self.assertEqual(config.git.mode, "branch_latest")
+        self.assertEqual(config.git.branches, "default")
+        self.assertEqual(config.git.depth, 1)
+        self.assertFalse(config.platform.pull_requests.enabled)
+        self.assertFalse(config.platform.issues.enabled)
+        self.assertFalse(config.platform.issues.comments_enabled)
+        self.assertFalse(config.platform.wiki.enabled)
+        self.assertFalse(config.platform.releases.enabled)
+
+    def test_dispatch_overrides_enable_platform_objects_for_one_run(self):
+        """Workflow inputs can enable selected platform objects without editing config."""
+        config = load_config(".star-sync/config.json", {"pull_requests": "true", "wiki": "true", "git_depth": "full"})
+        self.assertTrue(config.platform.pull_requests.enabled)
+        self.assertTrue(config.platform.wiki.enabled)
+        self.assertEqual(config.git.depth, "full")
+
+    def test_time_filter_supports_before_after_and_between(self):
+        """Object timestamps obey the three configured range forms."""
+        payload = {"updated_at": "2026-06-01T12:00:00Z"}
+        self.assertTrue(TimeFilter(mode="before", at="2026-06-02T00:00:00Z").matches(payload))
+        self.assertTrue(TimeFilter(mode="after", at="2026-05-31T00:00:00Z").matches(payload))
+        self.assertTrue(TimeFilter(mode="between", from_time="2026-06-01T00:00:00Z", to="2026-06-01T12:00:00Z").matches(payload))
+
+    def test_pull_request_requires_mirror_head_and_base_commits(self):
+        """A PR is eligible only when both exact branch commit IDs are present in the mirror."""
+        pull = {
+            "head": {"ref": "feature", "sha": "head-sha"},
+            "base": {"ref": "main", "sha": "base-sha"},
+        }
+        mirror = repository(2, "me/project_mirror")
+        refs = {"refs/heads/feature": "head-sha", "refs/heads/main": "base-sha"}
+        self.assertEqual(PlatformSynchronizer._valid_pr_refs(pull, mirror, refs), ("feature", "main"))
+        refs["refs/heads/main"] = "other-sha"
+        self.assertIsNone(PlatformSynchronizer._valid_pr_refs(pull, mirror, refs))
+        same_branch = {
+            "head": {"ref": "main", "sha": "base-sha"},
+            "base": {"ref": "main", "sha": "base-sha"},
+        }
+        refs["refs/heads/main"] = "base-sha"
+        self.assertIsNone(PlatformSynchronizer._valid_pr_refs(same_branch, mirror, refs))
+
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -1,4 +1,4 @@
-﻿# GitHub Star 项目自动镜像需求
+# GitHub Star 项目自动镜像需求
 
 ## 1. 目标
 
@@ -6,7 +6,7 @@
 
 用户不需要在本地保存镜像数据，也不需要每天手动执行同步。用户取消某个仓库的 Star 后，对应的既有私有镜像仓库、Git 历史、分支和标签继续保留，工具停止更新该镜像。
 
-镜像同步保持完整 Git 数据，同时在推送前检查本次更新是否包含异常的大量文件删除。达到删除保护阈值时，本次源仓库镜像不进行任何远程更新，Action 输出警告并继续处理其他源仓库。
+镜像同步按照配置选择 Git 分支、历史深度、标签和 GitHub 平台对象，同时在推送前检查本次更新是否包含异常的大量文件删除。达到删除保护阈值时，本次源仓库镜像不进行任何远程更新，Action 输出警告并继续处理其他源仓库。
 
 ## 2. 默认方案
 
@@ -15,8 +15,8 @@
 | 控制位置 | 当前项目作为一个私有控制仓库 | 保存 Workflow、同步脚本、测试和远程镜像索引，不保存镜像文件内容 |
 | 镜像形式 | 每个源仓库一个独立私有 GitHub 仓库 | 镜像仓库可单独浏览、克隆和管理 |
 | 镜像名称 | `<源仓库名>_mirror` | 例如 `neovim_mirror` |
-| 镜像内容 | 完整 Git 镜像 | 保留提交历史、分支、标签和可获取的 Git 引用 |
-| 平台对象范围 | 只同步 Git 数据 | 不自动复制 Issue、Pull Request、Release、Wiki、Actions 运行记录和仓库设置 |
+| 镜像内容 | 按配置同步 Git 内容 | 默认只保留源仓库 API 返回的默认分支最新版本，可配置分支范围、历史深度和标签 |
+| 平台对象范围 | 按配置同步 GitHub 对象 | 支持 Pull Request、Issue、Issue 评论、Wiki 和 Release，按各对象开关及时间筛选执行 |
 | 镜像归属 | 当前认证账号的个人仓库空间 | 每个新镜像仓库创建为私有仓库 |
 | 取消 Star | 停止更新并保留镜像 | 不删除镜像仓库、分支、标签、提交或控制仓库中的索引记录 |
 | 重新 Star | 恢复原镜像更新 | 通过源仓库数字 ID复用已有镜像仓库 |
@@ -35,13 +35,13 @@
 
 ### 3.2 独立镜像仓库
 
-每个源仓库对应一个独立的 GitHub 私有仓库。镜像采用裸 Git 镜像形式维护，推送源仓库的提交、分支、标签和其他可获取的 Git 引用。
+每个源仓库对应一个独立的 GitHub 私有仓库。镜像采用裸 Git 镜像形式维护，按照配置推送源仓库的提交、分支、标签和其他可获取的 Git 引用。
 
-完整 Git 镜像不能同时在镜像根目录提交 `.star-sync/source.json` 这类控制文件，否则会向源仓库数据中增加工具自己的提交和文件。因此镜像来源信息统一保存在控制仓库的 `.star-sync/index.json` 中，镜像仓库只保存源仓库 Git 数据。
+Git 镜像不能同时在镜像根目录提交 `.star-sync/source.json` 这类控制文件，否则会向源仓库数据中增加工具自己的提交和文件。因此镜像来源信息统一保存在控制仓库的 `.star-sync/index.json` 中，镜像仓库只保存源仓库 Git 数据。
 
 ### 3.3 GitHub 平台对象
 
-Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、仓库设置和其他 GitHub 平台对象不属于 Git 镜像范围。
+Issue、Pull Request、Issue 评论、Wiki 和 Release 等 GitHub 平台对象按照配置写入对应镜像仓库。Actions 运行记录、分支保护和仓库设置不在迁移范围内。
 
 ## 4. 仓库命名和镜像识别
 
@@ -154,7 +154,7 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 2. 工具生成 `<源仓库名>_mirror` 名称并执行冲突检查。
 3. 工具通过 GitHub API 创建一个当前账号的私有空仓库。
 4. 工具使用临时 Runner 目录执行源仓库镜像克隆。
-5. 工具把源仓库的完整 Git 引用推送到新建私有镜像仓库。
+5. 工具按照 Git 配置把源仓库内容推送到新建私有镜像仓库，并按平台对象配置迁移 GitHub 对象。
 6. 工具更新控制仓库索引，记录源仓库 ID、镜像仓库 ID、名称策略和首次同步信息。
 7. 工具将镜像记录设置为 `starred` 状态。
 
@@ -164,8 +164,8 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 2. 工具读取索引并校验源仓库数字 ID和镜像仓库 ID。
 3. 工具获取源仓库和镜像仓库的最新 Git 引用。
 4. 源仓库没有新的提交、分支或标签变化时跳过镜像推送。
-5. 源仓库有变化时，工具先执行删除规模检查。
-6. 删除保护未触发时，工具更新镜像的分支、标签和其他 Git 引用，并保留完整 Git 历史。
+5. 源仓库有变化时，工具先执行删除规模检查，然后按照 Git 配置更新引用并按照平台对象配置更新 GitHub 对象。
+6. 删除保护未触发时，工具更新配置选定的分支、标签和历史，并继续处理平台对象。
 7. 工具更新索引中的源引用摘要、源提交标识和成功同步时间。
 8. 删除保护触发时，工具跳过镜像推送，只更新索引警告状态。
 
@@ -196,12 +196,12 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 
 | 项目 | 规则 |
 |---|---|
-| 克隆方式 | 使用临时目录执行裸镜像克隆或等价的完整引用同步 |
-| 复制内容 | 提交、分支、标签和可获取的 Git 引用 |
+| 克隆方式 | 使用临时目录执行裸仓库克隆或等价的引用同步 |
+| 复制内容 | 按配置复制提交、分支、标签和可获取的 Git 引用 |
 | 工作区文件 | 不将工具文件注入镜像仓库，不修改源仓库提交历史 |
-| GitHub 平台对象 | Issue、Pull Request、Release、Wiki、Actions 记录和仓库设置不复制 |
+| GitHub 平台对象 | 按配置复制 Pull Request、Issue、Issue 评论、Wiki 和 Release，Actions 记录、分支保护和仓库设置不复制 |
 | 源分支更新 | 源仓库仍被 Star 且删除保护通过时同步引用变化 |
-| 源分支删除 | 按完整 Git 镜像规则同步，除非同次更新触发文件删除保护 |
+| 源分支删除 | 按 Git 分支模式同步，除非同次更新触发文件删除保护 |
 | 取消 Star 后 | 停止继续镜像源引用变化 |
 | 镜像默认分支 | 首次成功推送后按源仓库默认分支设置并校验可浏览性 |
 | 来源元数据 | 只写入控制仓库 `.star-sync/index.json` |
@@ -248,7 +248,7 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 - `<源仓库名>_mirror` 命名和 owner 前缀冲突回退。
 - 源仓库数字 ID和镜像仓库数字 ID关联。
 - 控制仓库 `.star-sync/index.json` 远程索引。
-- 完整 Git 镜像同步，包括提交、分支、标签和可获取的 Git 引用。
+- 可配置的 Git 同步，包括默认分支最新版本、指定分支、全部分支、历史深度和标签。
 - 同步推送前的文件删除规模检查。
 - 达到删除保护阈值时跳过当前镜像更新并输出警告。
 - 取消 Star 后保留镜像并停止更新。
@@ -260,7 +260,7 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 
 ### 暂不包含
 
-- 同步 Issue、Pull Request、Release、Wiki 和仓库设置。
+- 同步 Actions 运行记录、分支保护和仓库设置。
 - 修改源仓库内容或自动提交 Pull Request。
 - 删除已取消 Star 的镜像仓库。
 - 将控制文件提交到镜像仓库以外的源 Git 数据中。
@@ -274,8 +274,8 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 |---|---|
 | AC-01 | Workflow 每日自动启动，完整读取当前账号 Star 列表，并能处理超过一页的结果 |
 | AC-02 | 新增 Star 仓库后，下一次运行创建一个当前账号的私有 `<源仓库名>_mirror` 仓库 |
-| AC-03 | 新建镜像包含源仓库的提交历史、分支和标签，并可从 GitHub 正常浏览和克隆 |
-| AC-04 | 已同步源仓库有新提交时，下一次运行更新对应私有镜像，并保留镜像历史 |
+| AC-03 | 新建镜像按配置包含源仓库内容，默认只包含源仓库 API 返回的默认分支最新版本，并可从 GitHub 正常浏览和克隆 |
+| AC-04 | 已同步源仓库有新提交时，下一次运行按配置更新对应私有镜像，并保留配置要求的历史 |
 | AC-05 | 单次更新删除文件数达到绝对阈值或删除比例达到比例阈值时，本次镜像不推送任何引用变化，旧镜像继续保留 |
 | AC-06 | 删除保护触发时，Action 日志和 Job Summary 输出源仓库、镜像仓库、删除数量、删除比例和警告状态 |
 | AC-07 | 取消 Star 后，下一次运行不删除镜像仓库、分支、标签或提交，并停止后续更新 |
@@ -287,6 +287,10 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 | AC-13 | 同步运行不依赖用户本地文件、常驻进程或人工复制操作 |
 | AC-14 | Secret、请求头和私有源内容不会写入提交或普通日志 |
 | AC-15 | 脚本和 Workflow 通过自动化测试，覆盖分页、命名冲突、镜像识别、删除保护、取消 Star 保留、失败保留和推送重试 |
+| AC-16 | Pull Request 只有在 head、base 分支都存在于镜像且提交关系有效时才迁移，不满足时记录 `skipped_invalid_code_relation` 且不创建部分 PR |
+| AC-17 | 迁移启用时，Pull Request、Issue、Issue 评论、Wiki 和 Release 按各自配置写入镜像仓库的 GitHub 对象 |
+| AC-18 | Issue、Issue 评论、Wiki 和 Release 支持 `before`、`after`、`between` 和 `all` 时间筛选，并在 Job Summary 输出筛选摘要 |
+| AC-19 | 对象级失败不会回滚同一仓库中已成功写入的其他对象，控制索引保存对象映射和错误状态 |
 
 ## 13. 实施步骤
 
@@ -302,7 +306,7 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 
 实现私有仓库创建、`_mirror` 命名、owner 前缀回退和非本工具仓库保护。
 
-### Step 4 完整 Git 镜像同步
+### Step 4 按配置执行 Git 和平台对象同步
 
 实现源仓库裸镜像克隆、完整 Git 引用推送、源提交和引用检测、镜像更新以及并发推送重试。
 
@@ -316,23 +320,245 @@ Issue、Pull Request、Release、Wiki、Actions 运行记录、分支保护、�
 
 ### Step 7 测试和交付检查
 
-运行自动化测试，验证仓库创建、完整镜像更新、删除保护、命名冲突、取消 Star 保留、空变更、失败重试和 Workflow 配置。
+运行自动化测试，验证仓库创建、按配置的 Git 和平台对象同步、PR 分支关系跳过、时间筛选、删除保护、命名冲突、取消 Star 保留、空变更、失败重试和 Workflow 配置。
 
-## 14. 需求确认状态
+## 14. 历史需求确认状态
 
-用户已于 2026 年 12 月 6 日确认以下决定，后续实现按此版本执行。需求发生变化时，需要重新确认受影响流程。
+以下基础架构决定继续有效。Git 内容和 GitHub 平台对象的范围已由第 15 节最新需求覆盖，代码实现以第 15 节为准。
 
-| 项目 | 已确认决定 |
+| 项目 | 当前基础决定 |
 |---|---|
 | 镜像架构 | 一个私有控制仓库，每个 Star 源仓库对应一个独立私有 `<源仓库名>_mirror` 镜像仓库 |
-| 镜像范围 | 同步提交、分支、标签和可获取的 Git 引用，不同步 Issue、Pull Request、Release、Wiki、Actions 记录和仓库设置 |
 | 来源索引 | 保存在控制仓库的 `.star-sync/index.json`，不注入镜像仓库的 Git 数据 |
 | 源仓库迁移 | 通过源仓库数字 ID复用原镜像，保留原镜像名称，只更新控制仓库索引中的源地址 |
 | 命名冲突 | 使用 `<源owner>_<源仓库名>_mirror` 回退名称，仍冲突时跳过该源仓库并报警 |
 | 删除保护 | 单次更新删除至少 100 个文件，或删除比例达到旧树文件数的 20%，即跳过本次镜像推送 |
 | 删除保护结果 | 仅警告并继续其他仓库，整个 Workflow 默认不因删除保护失败 |
 | 运行时间 | 每日北京时间凌晨 2 点，即 UTC `18:00` |
-| 手动入口 | 不提供 `workflow_dispatch`，只按每日计划运行 |
-| 访问凭据 | 使用 `STAR_SYNC_TOKEN` Secret 提供 GitHub API、创建私有仓库和推送镜像所需能力 |
+| 手动入口 | 提供 `workflow_dispatch`，并保留每日计划运行 |
+| 访问凭据 | 使用 `STAR_SYNC_TOKEN` Secret 提供 GitHub API、创建私有仓库和推送镜像所需能力，具体对象权限见第 15.9 节 |
 | 实施步骤 | 按需求文档第 13 节的 7 个步骤执行 |
 
+## 15. 最新需求：可配置克隆模式和 GitHub 对象迁移
+
+本节记录 2026 年 12 月 6 日提出的最新需求，覆盖第 2、3、8、11 和 14 节中关于 Git 范围及 GitHub 平台对象的旧描述。代码实现必须在本节需求、待确认边界和权限范围确认后开始。
+
+### 15.1 Git 克隆模式
+
+| 配置项 | 可选值 | 默认值 | 行为 |
+|---|---|---|---|
+| `git.mode` | `branch_latest`、`branch_history`、`full_mirror` | `branch_latest` | 选择分支最新版本、有限历史或完整引用同步 |
+| `git.branches` | `default`、`all`、分支名称列表 | `default` | 选择源仓库 API 返回的默认分支、全部分支或指定分支 |
+| `git.depth` | 正整数、`full` | `1` | 每个已选分支保留最近提交数量，`full` 保留该分支完整历史 |
+| `git.tags` | `none`、`reachable`、`all`、标签名称列表 | `none` | 选择标签复制范围 |
+| `git.pr_refs` | `none`、`latest`、`all` | `none` | 选择是否额外保留 Pull Request 相关 Git 引用 |
+| `git.submodules` | `none`、`pointers` | `none` | 是否保留子模块指针，子模块内容仍按源仓库单独处理 |
+
+默认 Git 配置为 `branch_latest`、`branches: default`、`depth: 1`、`tags: none`。`default` 必须使用 GitHub API 返回的 `default_branch`，不得硬编码为 `main`。默认镜像只保留源仓库默认分支的最新版本和该版本所需的 Git 对象。
+
+`branch_history` 按 `git.depth` 保留有限历史。`full_mirror` 保留配置选定范围内的完整历史和引用。`git.depth: full` 等价于对配置选定分支保留完整历史，但仍遵循分支和标签筛选。
+
+### 15.2 GitHub 平台对象总则
+
+平台对象直接创建或更新在对应镜像仓库的 GitHub 对象中。控制仓库的 `.star-sync/index.json` 只保存源对象与镜像对象的数字 ID、同步状态、筛选参数摘要和错误信息，不保存对象正文。
+
+所有对象迁移都遵循以下顺序。
+
+1. Workflow 通过计划任务或 `workflow_dispatch` 启动。
+2. 工具读取 `.star-sync/config.json`，校验 Git、对象开关和时间筛选配置。
+3. 工具完成 Git 引用同步，记录镜像仓库当前存在的分支和提交对象。
+4. 工具按对象类型读取源仓库数据，并应用对应时间筛选器。
+5. 工具通过源对象数字 ID查找镜像对象，执行创建或更新。
+6. 工具写入对象映射、同步结果和跳过原因，并在 Job Summary 输出统计。
+
+时间筛选器统一使用 ISO-8601 时间戳，支持以下模式。
+
+| 模式 | 参数 | 匹配语义 |
+|---|---|---|
+| `before` | `at` | 对象时间早于 `at` |
+| `after` | `at` | 对象时间晚于 `at` |
+| `between` | `from`、`to` | 对象时间位于闭区间 `[from, to]` |
+| `all` | 无 | 不按时间排除对象 |
+
+默认时间模式为 `all`。时间字段由对象类型配置，默认使用 `updated_at`。`Wiki` 默认使用页面或版本更新时间，`Release` 默认使用发布时间，若没有发布时间则使用创建时间。时间边界、时间字段和是否允许对象评论独立于父对象筛选，需要在实现前确认。
+
+### 15.3 Pull Request 完整对象迁移
+
+Pull Request 默认按完整对象迁移。完整对象包括 GitHub API 允许写入或更新的字段以及可映射的关联对象。
+
+| 对象内容 | 迁移规则 |
+|---|---|
+| 标题、描述、打开或关闭状态 | 创建后持续更新 |
+| 草稿状态、锁定状态、合并状态及合并时间 | 按 API 支持范围同步，无法直接写入的源字段写入来源信息区块 |
+| head 分支和 base 分支 | 必须映射到镜像仓库中实际存在的分支 |
+| 标签、负责人、里程碑、请求评审人 | 按名称或账号映射到镜像仓库，目标不存在时记录对象级错误 |
+| PR 评论 | 迁移评论正文、作者来源、创建时间、更新时间和删除状态映射信息 |
+| Review 和 Review 评论 | 迁移 Review 状态、正文、作者来源、创建时间和更新时间 |
+| 关联提交和变更文件 | 通过镜像分支和提交关系体现，记录源 SHA 到镜像 SHA 的映射 |
+| 源 PR 编号、源地址、源仓库、源 head/base 信息 | 写入镜像 PR 的来源信息区块，并保存到控制索引 |
+
+GitHub 不允许镜像工具任意伪造原作者、原始创建时间、原始编号等不可写字段。此类字段必须保留在来源信息区块和控制索引中。镜像 PR 的创建者、镜像编号和评论创建时间以目标 GitHub 返回值为准。
+
+一个 PR 只有同时满足以下条件才迁移。
+
+1. 源 PR 的 `head.ref` 在镜像仓库中存在对应分支。
+2. 源 PR 的 `base.ref` 在镜像仓库中存在对应分支。
+3. 两个分支对应的提交对象都已存在于镜像仓库，并且能够在同一镜像仓库中建立有效的代码比较关系。
+4. GitHub API 接受以镜像 `head` 和 `base` 分支创建或更新 Pull Request。
+
+任一条件不满足时，工具不创建部分 PR，不降级为仅保存元数据，记录 `skipped_invalid_code_relation` 状态、具体原因和源 PR 编号。后续运行中条件满足时，工具重新尝试迁移。默认 Git 模式只同步默认分支，因此只迁移 head 分支也在默认分支范围内且满足上述条件的 PR。
+
+### 15.4 Issue 和 Issue 评论迁移
+
+| 配置项 | 默认值 | 行为 |
+|---|---|---|
+| `platform.issues.enabled` | `false` | 是否迁移 Issue |
+| `platform.issues.states` | `all` | 选择 `open`、`closed` 或全部状态 |
+| `platform.issues.time` | `all` | 按统一时间筛选器选择 Issue |
+| `platform.issue_comments.enabled` | `false` | 在 Issue 迁移开启时是否迁移评论 |
+| `platform.issue_comments.time` | `all` | 独立筛选评论时间 |
+
+Issue 迁移包含标题、正文、状态、标签、负责人、里程碑、锁定状态、来源编号和来源链接。Issue 评论迁移包含正文、作者来源、创建时间、更新时间和删除状态映射信息。目标仓库中不存在的标签、里程碑或账号不能伪造，工具记录对象级错误并继续处理其他对象。
+
+Issue 评论只有在父 Issue 已进入迁移集合后才处理。评论时间筛选仍独立生效。Issue 被筛选排除时，其评论不单独创建。
+
+### 15.5 Wiki 迁移
+
+Wiki 使用源仓库的独立 Wiki Git 仓库或 GitHub Wiki API 读取，目标镜像仓库启用 Wiki 后写入对应页面和版本。
+
+| 配置项 | 默认值 | 行为 |
+|---|---|---|
+| `platform.wiki.enabled` | `false` | 是否迁移 Wiki |
+| `platform.wiki.time` | `all` | 按页面或版本更新时间筛选 |
+| `platform.wiki.history` | `revisions` | 迁移筛选范围内的 Wiki 历史版本 |
+| `platform.wiki.history` 可选值 | `latest`、`revisions` | `latest` 保存页面最新状态，`revisions` 保存筛选范围内可获取的版本历史 |
+
+Wiki 页面标题、正文、来源页面名、来源版本信息和更新时间需要保留。`history: revisions` 保留 Wiki Git 历史中的全部可获取版本，时间筛选用于判断本次是否处理和记录筛选摘要，不通过截断 Git 历史来实现。Wiki 不依赖主仓库提交关系，因此其时间筛选独立于 Git 克隆模式。
+
+### 15.6 Release 迁移
+
+| 配置项 | 默认值 | 行为 |
+|---|---|---|
+| `platform.releases.enabled` | `false` | 是否迁移 Release |
+| `platform.releases.time` | `all` | 按发布时间或创建时间筛选 |
+| `platform.releases.assets` | `none` | 是否迁移 Release 二进制附件 |
+
+Release 迁移包含标签名、标题、正文、草稿状态、预发布状态、目标提交、创建时间、发布时间、来源编号和来源链接。目标标签或目标提交不存在时，Release 记录失败并继续其他对象。附件迁移需要下载源资产并上传到目标 Release，保留文件名和内容类型，无法上传时记录资产级错误。
+
+### 15.7 配置结构
+
+```json
+{
+  "_help": {
+    "description": "带下划线的帮助字段不会参与同步。",
+    "git.mode": "branch_latest、branch_history 或 full_mirror。",
+    "git.branches": "default、all 或分支名称数组。",
+    "git.depth": "正整数或 full。",
+    "time.mode": "all、before、after 或 between。",
+    "releases.assets": "none 或 all，默认 none。"
+  },
+  "schema_version": 2,
+  "git": {
+    "mode": "branch_latest",
+    "branches": "default",
+    "depth": 1,
+    "tags": "none",
+    "pr_refs": "none",
+    "submodules": "none"
+  },
+  "platform": {
+    "pull_requests": {
+      "enabled": false,
+      "time": { "mode": "all" },
+      "comments": { "enabled": false, "time": { "mode": "all" } },
+      "reviews": { "enabled": false, "time": { "mode": "all" } }
+    },
+    "issues": {
+      "enabled": false,
+      "states": "all",
+      "time": { "mode": "all" }
+    },
+    "issue_comments": {
+      "enabled": false,
+      "time": { "mode": "all" }
+    },
+    "wiki": {
+      "enabled": false,
+      "time": { "mode": "all" },
+      "history": "revisions"
+    },
+    "releases": {
+      "enabled": false,
+      "time": { "mode": "all" },
+      "assets": "none"
+    }
+  }
+}
+```
+
+以上配置是已确认的默认行为示例。所有平台对象默认关闭，只有 Git 默认同步源仓库 API 返回的默认分支最新版本。`workflow_dispatch` 可以覆盖本次运行的 Git 参数、平台对象开关和全局时间筛选。配置文件中的 `_help` 字段提供填写帮助，读取时不会参与同步。
+
+### 15.8 状态、删除和失败处理
+
+| 情况 | 默认行为 |
+|---|---|
+| 源分支最新提交变化 | 按 Git 配置更新镜像分支 |
+| 源 PR head 或 base 分支不存在 | 跳过 PR，记录 `skipped_invalid_code_relation`，不创建部分对象 |
+| 源 PR 分支随后满足条件 | 下一次运行重新迁移或补齐该 PR |
+| 源 PR 内容、评论或 Review 变化 | 更新对应镜像对象或创建缺失关联对象 |
+| 源 Issue 或 Issue 评论变化 | 按对象开关及时间筛选更新 |
+| 源 Wiki 或 Release 变化 | 按对象开关及时间筛选更新 |
+| 源对象被删除或无法读取 | 保留已有镜像对象，记录 `unavailable` 或 `error` |
+| 对象不在本次时间范围 | 本次不创建或更新，不自动删除已有镜像对象 |
+| 单个对象迁移失败 | 记录对象级错误，继续其他对象和源仓库 |
+| 删除保护触发 | 保留已有 Git 镜像和平台对象，记录警告，继续其他源仓库 |
+
+对象迁移不因单个对象失败而回滚已成功写入的其他对象。控制索引记录每次对象的最后成功时间、源更新时间、目标 ID、筛选摘要、状态和错误摘要。
+
+### 15.9 权限和运行入口
+
+保留 `workflow_dispatch` 和每日计划运行。`workflow_dispatch` 可以使用仓库配置运行，支持通过输入项覆盖 Git 参数、平台对象开关和全局时间筛选。
+
+`STAR_SYNC_TOKEN` 至少需要读取源仓库元数据、代码、分支、Pull Request、Issue、Issue 评论、Wiki 和 Release，并需要在当前账号创建或更新私有镜像仓库及其 Pull Request、Issue、评论、Wiki 和 Release。若使用细粒度令牌，源仓库侧需要对应的只读权限，目标仓库侧需要仓库管理、内容写入、Issue 和 Pull Request 写入权限。控制仓库的 `GITHUB_TOKEN` 继续需要 `contents: write` 以提交 `.star-sync/index.json`。
+
+### 15.10 Job Summary 和索引
+
+Job Summary 至少输出以下分类。
+
+| 分类 | 必须包含 |
+|---|---|
+| Git | 源仓库、镜像仓库、模式、分支范围、深度、同步状态 |
+| Pull Request | 总数、成功数、跳过数、`skipped_invalid_code_relation` 数量、失败数 |
+| Issue 和评论 | Issue 总数、评论总数、成功数、时间筛选摘要、失败数 |
+| Wiki 和 Release | 页面或版本总数、Release 总数、资产数量、筛选摘要、失败数 |
+| 错误 | 对象编号、对象类型、状态、原因和是否将在下次重试 |
+
+### 15.11 需求确认状态
+
+| 项目 | 当前决定 |
+|---|---|
+| Git 默认范围 | 只保留源仓库 API 返回的默认分支最新版本 |
+| Git 配置 | 支持默认分支、全部分支或指定分支，支持克隆深度和标签等参数 |
+| PR 条件 | 只有 head、base 都存在于镜像且具有效代码关系的 PR 才迁移，不满足时跳过 |
+| PR 内容 | 迁移完整 PR 对象及配置启用的评论、Review、Review 评论和关联信息 |
+| Issue 内容 | 支持 Issue 和 Issue 评论，评论按独立时间筛选处理 |
+| Wiki 内容 | 支持 Wiki 页面或版本迁移，按独立时间筛选处理 |
+| Release 内容 | 支持 Release 元数据，附件是否迁移待确认 |
+| 时间筛选 | 支持 before、after、between 和 all |
+| 手动入口 | 保留 `workflow_dispatch`，并保留每日计划运行 |
+| 实现前置条件 | 待确认项冻结后再开始编写代码 |
+
+### 15.12 需要用户确认的边界
+
+| 编号 | 需要确认的项目 | 建议默认值 | 影响 |
+|---|---|---|---|
+| C1 | PR 的“完整对象”是否包含 PR 评论、Review、Review 评论、标签、负责人、里程碑和请求评审人 | 已确认包含 | 决定 API 范围、权限和对象映射 |
+| C2 | Issue 评论是否只迁移已进入时间范围的 Issue 的评论，还是允许按评论时间独立迁移 | 已确认只处理已选 Issue，评论再按评论时间筛选 | 决定父子对象一致性 |
+| C3 | Wiki 迁移方式 | 已确认保留历史版本 `history: revisions` | 决定是否保留 Wiki 版本历史和同步耗时 |
+| C4 | Release 附件 | 已确认默认不迁移，可配置开启 | 决定下载、上传、存储和超时范围 |
+| C5 | 时间筛选字段和边界 | 对象默认 `updated_at`，起止边界包含，before/after 分别为严格早于或晚于 | 决定临界时间对象是否进入迁移集合 |
+| C6 | 源对象消失或暂时超出时间范围后的目标对象处理 | 已确认保留目标对象，不自动删除 | 决定镜像仓库是否发生删除 |
+| C7 | 默认是否启用平台对象 | 已确认全部关闭，只保留默认分支最新版本 | 决定首次运行的 API 请求量和镜像内容 |
+| C8 | `workflow_dispatch` 是否允许本次运行覆盖配置中的对象开关和时间筛选 | 已确认允许覆盖配置 | 决定手动运行的临时控制方式 |
+
+C1-C8 已按用户确认冻结，进入代码实现阶段。
