@@ -1,0 +1,234 @@
+﻿"""Git operations for complete, authenticated mirror synchronization."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from .models import DeletionGuardConfig, DeletionReport, Repository
+
+
+class GitCommandError(RuntimeError):
+    """Represent a failed Git command without exposing credentials."""
+
+    def __init__(self, command: list[str], output: str) -> None:
+        """Store a safe command display and truncated output."""
+        display = " ".join(command[:3])
+        super().__init__(f"Git command failed: {display}: {output[:300]}")
+        self.command = command
+        self.output = output
+
+
+CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+class GitMirror:
+    """Clone, compare, and push complete Git mirrors using temporary directories."""
+
+    def __init__(
+        self,
+        token: str,
+        command_runner: CommandRunner | None = None,
+        temp_directory_factory=None,
+    ) -> None:
+        """Initialize the Git adapter with a token-backed credential helper."""
+        if not token:
+            raise ValueError("Git token must not be empty")
+        self.token = token
+        self._run = command_runner or subprocess.run
+        self._temporary_directory = temp_directory_factory or tempfile.TemporaryDirectory
+    def _environment(self) -> dict[str, str]:
+        """Build a Git environment whose credential helper reads the token at runtime."""
+        environment = os.environ.copy()
+        environment["STAR_SYNC_TOKEN"] = self.token
+        environment["GIT_TERMINAL_PROMPT"] = "0"
+        environment["GIT_CONFIG_COUNT"] = "1"
+        environment["GIT_CONFIG_KEY_0"] = "credential.helper"
+        environment[
+            "GIT_CONFIG_VALUE_0"
+        ] = '!f() { echo username=x-access-token; echo password="$STAR_SYNC_TOKEN"; }; f'
+        return environment
+
+    def _command(self, args: list[str], cwd: Path | None = None) -> str:
+        """Run one Git command with captured output and a sanitized failure path."""
+        completed = self._run(
+            ["git", *args],
+            cwd=str(cwd) if cwd else None,
+            env=self._environment(),
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise GitCommandError(args, completed.stdout or "no output")
+        return completed.stdout or ""
+
+    @staticmethod
+    def _remote_url(repository: Repository) -> str:
+        """Return the public Git URL while leaving authentication to Git's helper."""
+        return repository.clone_url or f"https://github.com/{repository.full_name}.git"
+
+    def clone_mirror(self, repository: Repository, destination: Path) -> None:
+        """Clone all refs from a source or target repository into a bare mirror directory."""
+        self._command(["clone", "--mirror", self._remote_url(repository), str(destination)])
+
+    def push_mirror(self, source_directory: Path, mirror: Repository) -> None:
+        """Push every source ref to the private mirror, retrying one transient push conflict."""
+        try:
+            self._command(["push", "--mirror", self._remote_url(mirror)], cwd=source_directory)
+        except GitCommandError as first_error:
+            self._command(
+                [
+                    "fetch",
+                    "--prune",
+                    "--no-tags",
+                    self._remote_url(mirror),
+                    "+refs/heads/*:refs/remotes/target/*",
+                ],
+                cwd=source_directory,
+            )
+            self._remove_refs(source_directory, "refs/remotes/target/")
+            try:
+                self._command(["push", "--mirror", self._remote_url(mirror)], cwd=source_directory)
+            except GitCommandError:
+                raise first_error
+
+    def ref_summary(self, source_directory: Path, default_branch: str) -> tuple[dict[str, str], str | None]:
+        """Return branch heads and the default branch head from a mirror directory."""
+        output = self._command(
+            ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/"],
+            cwd=source_directory,
+        )
+        refs: dict[str, str] = {}
+        for line in output.splitlines():
+            ref_name, object_name = line.split(" ", 1)
+            refs[ref_name] = object_name
+        head = refs.get(f"refs/heads/{default_branch}")
+        return refs, head
+
+    def deletion_report(self, source_directory: Path, target_directory: Path) -> DeletionReport:
+        """Compare changed branch trees and count deleted files while honoring renames."""
+        source_refs = self._branch_refs(source_directory)
+        target_refs = self._branch_refs(target_directory)
+        deleted_files = 0
+        old_files = 0
+        affected_refs: list[str] = []
+
+        # This loop examines each branch that exists in both mirrors and changed since the last push.
+        for ref_name, source_object in source_refs.items():
+            target_object = target_refs.get(ref_name)
+            if not target_object or target_object == source_object:
+                continue
+            diff_output = self._command(
+                ["diff", "--name-status", "-M", "-z", target_object, source_object],
+                cwd=source_directory,
+            )
+            branch_deleted = self._count_deleted_paths(diff_output)
+            branch_old_files = self._file_count(source_directory, target_object)
+            if branch_deleted:
+                affected_refs.append(ref_name)
+            deleted_files += branch_deleted
+            old_files += branch_old_files
+
+        ratio = deleted_files / old_files if old_files else 0.0
+        return DeletionReport(
+            deleted_files=deleted_files,
+            old_files=old_files,
+            deleted_ratio=ratio,
+            affected_refs=tuple(affected_refs),
+        )
+
+    def _branch_refs(self, directory: Path) -> dict[str, str]:
+        """Read branch names and object IDs from a bare mirror."""
+        output = self._command(
+            ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/"],
+            cwd=directory,
+        )
+        refs: dict[str, str] = {}
+        for line in output.splitlines():
+            if line.strip():
+                ref_name, object_name = line.split(" ", 1)
+                refs[ref_name] = object_name
+        return refs
+
+    @staticmethod
+    def _count_deleted_paths(diff_output: str) -> int:
+        """Count only deletion records in Git's NUL-delimited name-status output."""
+        parts = diff_output.split("\0")
+        deleted = 0
+        index = 0
+        # This loop consumes each status record and its path fields without counting rename destinations as deletions.
+        while index < len(parts):
+            status = parts[index]
+            index += 1
+            if not status:
+                continue
+            if status.startswith("D"):
+                deleted += 1
+                index += 1
+            elif status.startswith("R") or status.startswith("C"):
+                index += 2
+            else:
+                index += 1
+        return deleted
+
+    def _file_count(self, directory: Path, object_name: str) -> int:
+        """Count files in one Git tree for deletion-ratio calculation."""
+        output = self._command(["ls-tree", "-r", "--name-only", object_name], cwd=directory)
+        return sum(1 for line in output.splitlines() if line)
+    def _remove_refs(self, directory: Path, prefix: str) -> None:
+        """Remove temporary comparison refs before a mirror push can enumerate them."""
+        output = self._command(
+            ["for-each-ref", "--format=%(refname)", prefix],
+            cwd=directory,
+        )
+        for ref_name in output.splitlines():
+            if ref_name:
+                self._command(["update-ref", "-d", ref_name], cwd=directory)
+
+    def sync(
+        self,
+        source: Repository,
+        mirror: Repository,
+        existing: bool,
+        guard: DeletionGuardConfig,
+    ) -> tuple[str, DeletionReport, dict[str, str], str | None]:
+        """Prepare, guard, and push one complete mirror update."""
+        with self._temporary_directory(prefix="star-sync-") as temporary_directory:
+            root = Path(temporary_directory)
+            source_directory = root / "source.git"
+            target_directory = root / "target.git"
+            self.clone_mirror(source, source_directory)
+            report = DeletionReport(0, 0, 0.0, ())
+            if existing:
+                self.clone_mirror(mirror, target_directory)
+                self._command(
+                    [
+                        "fetch",
+                        "--no-tags",
+                        self._remote_url(mirror),
+                        "+refs/heads/*:refs/remotes/target/*",
+                    ],
+                    cwd=source_directory,
+                )
+                report = self.deletion_report(source_directory, target_directory)
+                self._remove_refs(source_directory, "refs/remotes/target/")
+                if guard.enabled and (
+                    report.deleted_files >= guard.max_deleted_files
+                    or report.deleted_ratio >= guard.max_deleted_ratio
+                ):
+                    refs, head = self.ref_summary(source_directory, source.default_branch)
+                    return "deletion_guarded", report, refs, head
+            self.push_mirror(source_directory, mirror)
+            refs, head = self.ref_summary(source_directory, source.default_branch)
+            return "updated", report, refs, head
+
+
+
+
+

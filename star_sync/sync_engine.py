@@ -1,0 +1,177 @@
+﻿"""Synchronization orchestration and GitHub Actions reporting."""
+
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timezone
+from typing import Callable
+
+from .github import GitHubClient, GitHubAPIError
+from .index import IndexStore
+from .models import MirrorRecord, Repository, SyncConfig, SyncResult
+from .naming import choose_mirror
+
+
+class SyncEngine:
+    """Coordinate API discovery, mirror updates, index persistence, and summaries."""
+
+    def __init__(
+        self,
+        client: GitHubClient,
+        git_mirror,
+        index_store: IndexStore,
+        config: SyncConfig,
+        now_function: Callable[[], str] | None = None,
+        output = None,
+    ) -> None:
+        """Initialize the engine with injectable collaborators for unit tests."""
+        self.client = client
+        self.git_mirror = git_mirror
+        self.index_store = index_store
+        self.config = config
+        self.now = now_function or self._utc_now
+        self.output = output or sys.stdout
+        self.results: list[SyncResult] = []
+        self.guard_triggered = False
+        self.failures = 0
+
+    @staticmethod
+    def _utc_now() -> str:
+        """Return an ISO-8601 UTC timestamp for the remote index."""
+        return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+    def run(self) -> int:
+        """Process all current stars, preserve unstarred mirrors, and save the index."""
+        records = self.index_store.load()
+        starred = self.client.list_starred()
+        owned = self.client.list_owned_repositories()
+        starred_ids = set()
+
+        # This loop handles every currently starred repository independently so one source failure does not stop others.
+        for source, starred_at in starred:
+            starred_ids.add(source.repository_id)
+            self._process_starred(source, starred_at, owned, records)
+
+        # This loop marks historical mirrors as unstarred without deleting or contacting their remote repositories.
+        for source_id, record in records.items():
+            if source_id not in starred_ids and record.status != "unstarred":
+                record.status = "unstarred"
+                self.results.append(
+                    SyncResult(record.source_full_name, record.mirror_full_name, "unstarred", "mirror retained")
+                )
+
+        self.index_store.save(records)
+        self._write_summary()
+        if self.failures:
+            return 1
+        if self.guard_triggered and self.config.deletion_guard.fail_workflow:
+            return 1
+        return 0
+
+    def _process_starred(
+        self,
+        source: Repository,
+        starred_at: str | None,
+        owned: list[Repository],
+        records: dict[int, MirrorRecord],
+    ) -> None:
+        """Create or update one source mirror and write its state into the index."""
+        timestamp = self.now()
+        record = records.get(source.repository_id)
+        if record is None:
+            record = MirrorRecord(
+                source_repository_id=source.repository_id,
+                source_full_name=source.full_name,
+                source_url=source.html_url,
+                source_default_branch=source.default_branch,
+                first_linked_at=timestamp,
+            )
+            records[source.repository_id] = record
+        else:
+            record.source_full_name = source.full_name
+            record.source_url = source.html_url
+            record.source_default_branch = source.default_branch
+        record.last_seen_starred_at = starred_at or timestamp
+        record.status = "starred"
+        record.last_error = None
+
+        try:
+            decision = choose_mirror(source, owned, records)
+            if decision.conflict:
+                record.status = "name_conflict"
+                record.last_error = decision.conflict
+                self.failures += 1
+                self.results.append(SyncResult(source.full_name, record.mirror_full_name, "name_conflict", decision.conflict))
+                return
+            mirror = decision.mirror
+            if mirror is None:
+                if decision.name is None:
+                    raise RuntimeError("mirror name was not resolved")
+                mirror = self.client.create_private_repository(
+                    decision.name,
+                    f"Private Git mirror of {source.full_name}",
+                )
+                owned.append(mirror)
+                record.mirror_repository_id = mirror.repository_id
+                record.mirror_full_name = mirror.full_name
+                record.name_strategy = decision.strategy or "plain"
+            else:
+                record.mirror_repository_id = mirror.repository_id
+                record.mirror_full_name = mirror.full_name
+                record.name_strategy = decision.strategy or record.name_strategy
+
+            existing = record.last_synced_at is not None
+            status, report, refs, head = self.git_mirror.sync(
+                source,
+                mirror,
+                existing=existing,
+                guard=self.config.deletion_guard,
+            )
+            if status == "deletion_guarded":
+                self.guard_triggered = True
+                warning = (
+                    f"{source.full_name} -> {mirror.full_name}: deletion guard blocked update, "
+                    f"deleted={report.deleted_files}, old_files={report.old_files}, "
+                    f"ratio={report.deleted_ratio:.2%}, refs={','.join(report.affected_refs)}"
+                )
+                record.status = "deletion_guarded"
+                record.last_warning = warning
+                self.results.append(SyncResult(source.full_name, mirror.full_name, status, warning, warning))
+                self._warn(warning)
+                return
+
+            self.client.update_default_branch(mirror, source.default_branch)
+            record.status = "starred"
+            record.last_synced_at = timestamp
+            record.last_source_refs = refs
+            record.last_source_head = head
+            record.last_warning = None
+            self.results.append(SyncResult(source.full_name, mirror.full_name, status, "mirror synchronized"))
+        except (GitHubAPIError, RuntimeError, OSError) as error:
+            record.status = "error"
+            record.last_error = str(error)[:500]
+            self.failures += 1
+            self.results.append(SyncResult(source.full_name, record.mirror_full_name, "error", record.last_error))
+            self._log(f"::error::{source.full_name}: {record.last_error}")
+
+    def _warn(self, message: str) -> None:
+        """Emit a GitHub Actions warning annotation and ordinary log line."""
+        safe_message = message.replace("\n", " ")
+        self._log(f"::warning::{safe_message}")
+
+    def _log(self, message: str) -> None:
+        """Write one line to the configured output stream."""
+        print(message, file=self.output)
+
+    def _write_summary(self) -> None:
+        """Write a compact run summary when GitHub exposes the summary file path."""
+        summary_path = __import__("os").environ.get("GITHUB_STEP_SUMMARY")
+        lines = ["## GitHub Star mirror sync", "", "| Source | Mirror | Status | Message |", "|---|---|---|---|"]
+        for result in self.results:
+            message = result.message.replace("|", "\\|").replace("\n", " ")
+            lines.append(f"| {result.source_full_name} | {result.mirror_full_name or '-'} | {result.status} | {message} |")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary_file:
+                summary_file.write("\n".join(lines) + "\n")
+        self._log(f"summary: total={len(self.results)} failures={self.failures} guarded={self.guard_triggered}")
+

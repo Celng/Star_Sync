@@ -1,0 +1,55 @@
+﻿name: Sync starred repositories
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: starred-repository-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out control repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate runtime
+        run: |
+          python --version
+          git --version
+          test -n "${STAR_SYNC_TOKEN}"
+        env:
+          STAR_SYNC_TOKEN: ${{ secrets.STAR_SYNC_TOKEN }}
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Synchronize mirrors
+        run: python sync.py
+        env:
+          STAR_SYNC_TOKEN: ${{ secrets.STAR_SYNC_TOKEN }}
+
+      - name: Commit control index
+        run: |
+          if git diff --quiet -- .star-sync/index.json; then
+            echo "No control-index changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .star-sync/index.json
+          git commit -m "chore: update star mirror index"
+          git push
