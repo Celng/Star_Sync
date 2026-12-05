@@ -153,7 +153,7 @@ def load_config(path: str) -> SyncConfig:
     config_path = Path(path)
     if not config_path.exists():
         return SyncConfig()
-    payload = json.loads(config_path.read_text(encoding="utf-8"))
+    payload = json.loads(config_path.read_text(encoding="utf-8-sig"))
     guard = payload.get("deletion_guard") or {}
     return SyncConfig(
         deletion_guard=DeletionGuardConfig(
