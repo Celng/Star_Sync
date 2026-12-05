@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from star_sync.github import GitHubClient
+from star_sync.github import GitHubAPIError, GitHubClient
 from star_sync.git_mirror import GitMirror
 from star_sync.index import IndexStore
 from star_sync.models import DeletionGuardConfig, MirrorRecord, Repository, SyncConfig, TimeFilter, load_config
@@ -72,6 +72,50 @@ class StarMirrorTests(unittest.TestCase):
         self.assertIsNotNone(captured["body"])
         self.assertFalse(captured["body"].startswith(b"\xef\xbb\xbf"))
         self.assertEqual(json.loads(captured["body"])["private"], True)
+
+    def test_secondary_rate_limit_retries_using_server_delay(self):
+        """A temporary GitHub content-creation block is retried before becoming an error."""
+        secondary_error = json.dumps(
+            {"message": "You have exceeded a secondary rate limit and have been temporarily blocked from content creation."}
+        ).encode()
+        repository_payload = {
+            "id": 2,
+            "full_name": "me/project_mirror",
+            "name": "project_mirror",
+            "owner": {"login": "me"},
+            "clone_url": "https://github.com/me/project_mirror.git",
+            "html_url": "https://github.com/me/project_mirror",
+            "default_branch": "main",
+            "private": True,
+        }
+        transport = FakeTransport(
+            [
+                (403, {"Retry-After": "1"}, secondary_error),
+                (201, {}, json.dumps(repository_payload).encode()),
+            ]
+        )
+        delays = []
+        client = GitHubClient("token", request_function=transport, sleep_function=delays.append, max_retries=1)
+
+        mirror = client.create_private_repository("project_mirror", "mirror")
+
+        self.assertEqual(mirror.full_name, "me/project_mirror")
+        self.assertEqual(transport.paths, ["/user/repos", "/user/repos"])
+        self.assertEqual(delays, [1.0])
+
+    def test_non_rate_limited_forbidden_response_is_not_retried(self):
+        """Authentication and permission failures still return immediately."""
+        transport = FakeTransport(
+            [(403, {}, json.dumps({"message": "Resource not accessible by integration"}).encode())]
+        )
+        delays = []
+        client = GitHubClient("token", request_function=transport, sleep_function=delays.append)
+
+        with self.assertRaisesRegex(GitHubAPIError, "Resource not accessible"):
+            client.list_starred()
+
+        self.assertEqual(delays, [])
+        self.assertEqual(len(transport.paths), 1)
 
     def test_starred_repository_pagination_reads_multiple_pages(self):
         """The starred endpoint is read until its short final page."""

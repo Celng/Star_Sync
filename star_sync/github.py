@@ -97,15 +97,44 @@ class GitHubClient:
                 except json.JSONDecodeError as error:
                     raise GitHubAPIError(status, "invalid JSON response", path) from error
 
-            if status in {429, 500, 502, 503, 504} and attempt < self.max_retries:
-                retry_after = response_headers.get("Retry-After")
-                delay = float(retry_after) if retry_after and retry_after.isdigit() else 2**attempt
+            message = self._safe_error_message(response_body)
+            secondary_limit = self._is_secondary_rate_limit(status, message)
+            retryable = status in {429, 500, 502, 503, 504} or secondary_limit
+            if retryable and attempt < self.max_retries:
+                delay = self._retry_delay(response_headers, attempt, secondary_limit)
                 self._sleep(delay)
                 continue
-
-            message = self._safe_error_message(response_body)
             raise GitHubAPIError(status, message, path)
         raise AssertionError("unreachable retry state")
+
+    @staticmethod
+    def _is_secondary_rate_limit(status: int, message: str) -> bool:
+        """Identify GitHub's 403 response for a temporary secondary rate limit."""
+        if status != 403:
+            return False
+        normalized = message.lower()
+        return "secondary rate limit" in normalized or "temporarily blocked from content creation" in normalized
+
+    @staticmethod
+    def _retry_delay(response_headers: dict[str, str], attempt: int, secondary_limit: bool) -> float:
+        """Choose a server-directed retry delay, with a conservative secondary-limit fallback."""
+        retry_after = response_headers.get("Retry-After")
+        if retry_after:
+            try:
+                return max(1.0, float(retry_after))
+            except ValueError:
+                pass
+
+        reset_at = response_headers.get("X-RateLimit-Reset")
+        if reset_at:
+            try:
+                return max(1.0, float(reset_at) - time.time())
+            except ValueError:
+                pass
+
+        # GitHub advises waiting before retrying secondary-limit responses. The increasing
+        # delay prevents a blocked content-creation request from immediately repeating.
+        return float(60 * (attempt + 1) if secondary_limit else 2**attempt)
 
     @staticmethod
     def _safe_error_message(response_body: bytes) -> str:
@@ -362,4 +391,3 @@ class GitHubClient:
             },
         )
         return Repository.from_api(payload)
-
