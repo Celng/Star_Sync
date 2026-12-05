@@ -22,6 +22,7 @@ class SyncConfig:
 
     deletion_guard: DeletionGuardConfig = field(default_factory=DeletionGuardConfig)
     schedule: str = "0 18 * * *"
+    git_command_timeout_seconds: int = 600
 
 
 @dataclass(frozen=True)
@@ -163,4 +164,5 @@ def load_config(path: str) -> SyncConfig:
             fail_workflow=bool(guard.get("fail_workflow", False)),
         ),
         schedule=str(payload.get("schedule") or "0 18 * * *"),
+        git_command_timeout_seconds=int(payload.get("git_command_timeout_seconds", 600)),
     )

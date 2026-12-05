@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     config = load_config(args.config)
     client = GitHubClient(token)
-    git_mirror = GitMirror(token)
+    git_mirror = GitMirror(token, command_timeout_seconds=config.git_command_timeout_seconds)
     engine = SyncEngine(client, git_mirror, IndexStore(args.index), config)
     return engine.run()
 

@@ -34,18 +34,25 @@ class GitMirror:
         token: str,
         command_runner: CommandRunner | None = None,
         temp_directory_factory=None,
+        command_timeout_seconds: int = 600,
     ) -> None:
         """Initialize the Git adapter with a token-backed credential helper."""
         if not token:
             raise ValueError("Git token must not be empty")
+        if command_timeout_seconds <= 0:
+            raise ValueError("Git command timeout must be positive")
         self.token = token
         self._run = command_runner or subprocess.run
         self._temporary_directory = temp_directory_factory or tempfile.TemporaryDirectory
+        self.command_timeout_seconds = command_timeout_seconds
     def _environment(self) -> dict[str, str]:
         """Build a Git environment whose credential helper reads the token at runtime."""
         environment = os.environ.copy()
         environment["STAR_SYNC_TOKEN"] = self.token
         environment["GIT_TERMINAL_PROMPT"] = "0"
+        # These transport limits convert a stalled GitHub transfer into a bounded failure.
+        environment["GIT_HTTP_LOW_SPEED_LIMIT"] = "1024"
+        environment["GIT_HTTP_LOW_SPEED_TIME"] = "60"
         environment["GIT_CONFIG_COUNT"] = "1"
         environment["GIT_CONFIG_KEY_0"] = "credential.helper"
         environment[
@@ -55,15 +62,22 @@ class GitMirror:
 
     def _command(self, args: list[str], cwd: Path | None = None) -> str:
         """Run one Git command with captured output and a sanitized failure path."""
-        completed = self._run(
-            ["git", *args],
-            cwd=str(cwd) if cwd else None,
-            env=self._environment(),
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            check=False,
-        )
+        try:
+            completed = self._run(
+                ["git", *args],
+                cwd=str(cwd) if cwd else None,
+                env=self._environment(),
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                check=False,
+                timeout=self.command_timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as error:
+            output = error.output or error.stdout or "command timed out"
+            if isinstance(output, bytes):
+                output = output.decode("utf-8", errors="replace")
+            raise GitCommandError(args, f"timed out after {self.command_timeout_seconds}s: {output}") from error
         if completed.returncode != 0:
             raise GitCommandError(args, completed.stdout or "no output")
         return completed.stdout or ""

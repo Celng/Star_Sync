@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -95,6 +96,8 @@ class SyncEngine:
         record.status = "starred"
         record.last_error = None
 
+        started = time.monotonic()
+        self._log(f"sync-start: {source.full_name}")
         try:
             decision = choose_mirror(source, owned, records)
             if decision.conflict:
@@ -147,12 +150,14 @@ class SyncEngine:
             record.last_source_head = head
             record.last_warning = None
             self.results.append(SyncResult(source.full_name, mirror.full_name, status, "mirror synchronized"))
+            self._log(f"sync-done: {source.full_name} -> {mirror.full_name} ({time.monotonic() - started:.1f}s)")
         except (GitHubAPIError, RuntimeError, OSError) as error:
             record.status = "error"
             record.last_error = str(error)[:500]
             self.failures += 1
             self.results.append(SyncResult(source.full_name, record.mirror_full_name, "error", record.last_error))
             self._log(f"::error::{source.full_name}: {record.last_error}")
+            self._log(f"sync-failed: {source.full_name} ({time.monotonic() - started:.1f}s)")
 
     def _warn(self, message: str) -> None:
         """Emit a GitHub Actions warning annotation and ordinary log line."""
@@ -161,7 +166,7 @@ class SyncEngine:
 
     def _log(self, message: str) -> None:
         """Write one line to the configured output stream."""
-        print(message, file=self.output)
+        print(message, file=self.output, flush=True)
 
     def _write_summary(self) -> None:
         """Write a compact run summary when GitHub exposes the summary file path."""

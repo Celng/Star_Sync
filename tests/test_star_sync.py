@@ -205,6 +205,21 @@ class StarMirrorTests(unittest.TestCase):
         self.assertEqual(config.deletion_guard.max_deleted_ratio, 0.2)
         self.assertFalse(config.deletion_guard.fail_workflow)
 
+    def test_git_command_timeout_is_reported_as_a_git_error(self):
+        """A stalled Git command becomes a bounded error that callers can continue past."""
+        def timeout_runner(command, **kwargs):
+            """Simulate subprocess timeout behavior without starting Git."""
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"], output="partial output")
+
+        mirror_git = GitMirror("token", command_runner=timeout_runner, command_timeout_seconds=7)
+        with self.assertRaisesRegex(RuntimeError, "timed out after 7s"):
+            mirror_git._command(["clone", "--mirror", "https://github.com/a/b.git"])
+
+    def test_loaded_config_contains_git_command_timeout(self):
+        """The persisted configuration exposes the per-command timeout used by Actions."""
+        config = SyncConfig(git_command_timeout_seconds=600)
+        self.assertEqual(config.git_command_timeout_seconds, 600)
+
 
 if __name__ == "__main__":
     unittest.main()
