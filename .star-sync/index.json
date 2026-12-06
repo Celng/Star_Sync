@@ -1,4 +1,285 @@
 ﻿{
-  "schema_version": 1,
-  "repositories": {}
+  "repositories": {
+    "1024554267": {
+      "first_linked_at": "2026-12-06T01:54:53+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-05T17:50:13Z",
+      "last_source_head": "f4ee29aee403e92bf2faca25ef0a4df88b278957",
+      "last_source_refs": {
+        "refs/heads/main": "f4ee29aee403e92bf2faca25ef0a4df88b278957"
+      },
+      "last_synced_at": "2026-12-06T01:54:53+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/NousResearch_hermes-agent_mirror",
+      "mirror_repository_id": 1485093474,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "NousResearch/hermes-agent",
+      "source_repository_id": 1024554267,
+      "source_url": "https://github.com/NousResearch/hermes-agent",
+      "status": "starred"
+    },
+    "1136590548": {
+      "first_linked_at": "2026-12-06T02:02:26+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-01T12:27:51Z",
+      "last_source_head": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "last_source_refs": {
+        "refs/heads/main": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53"
+      },
+      "last_synced_at": "2026-12-06T02:02:26+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/affaan-m_ECC_mirror",
+      "mirror_repository_id": 1485237797,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "affaan-m/ECC",
+      "source_repository_id": 1136590548,
+      "source_url": "https://github.com/affaan-m/ECC",
+      "status": "starred"
+    },
+    "1152143486": {
+      "first_linked_at": "2026-12-06T02:00:48+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-05T09:59:21Z",
+      "last_source_head": "ab80b9ae76e722f1cd37a290dbd8385a638e699c",
+      "last_source_refs": {
+        "refs/heads/main": "ab80b9ae76e722f1cd37a290dbd8385a638e699c"
+      },
+      "last_synced_at": "2026-12-06T02:00:48+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/bx33661_Wireshark-MCP_mirror",
+      "mirror_repository_id": 1485216572,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "bx33661/Wireshark-MCP",
+      "source_repository_id": 1152143486,
+      "source_url": "https://github.com/bx33661/Wireshark-MCP",
+      "status": "starred"
+    },
+    "1163834030": {
+      "first_linked_at": "2026-12-06T02:02:21+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-01T12:32:54Z",
+      "last_source_head": "2dc8fbfd07b1302686dd664a7192cfcc511c9a65",
+      "last_source_refs": {
+        "refs/heads/main": "2dc8fbfd07b1302686dd664a7192cfcc511c9a65"
+      },
+      "last_synced_at": "2026-12-06T02:02:21+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/CloakHQ_CloakBrowser_mirror",
+      "mirror_repository_id": 1485217044,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "CloakHQ/CloakBrowser",
+      "source_repository_id": 1163834030,
+      "source_url": "https://github.com/CloakHQ/CloakBrowser",
+      "status": "starred"
+    },
+    "1237819660": {
+      "first_linked_at": "2026-12-06T02:00:50+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-05T02:26:00Z",
+      "last_source_head": "b972ad0e90f26d8f044828f004da22a4a585da12",
+      "last_source_refs": {
+        "refs/heads/main": "b972ad0e90f26d8f044828f004da22a4a585da12"
+      },
+      "last_synced_at": "2026-12-06T02:00:50+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/zhaoxuya520_reverse-skill_mirror",
+      "mirror_repository_id": 1485216637,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "zhaoxuya520/reverse-skill",
+      "source_repository_id": 1237819660,
+      "source_url": "https://github.com/zhaoxuya520/reverse-skill",
+      "status": "starred"
+    },
+    "173228436": {
+      "first_linked_at": "2026-12-06T02:00:58+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-04T14:00:31Z",
+      "last_source_head": "2cd632d165458b778557647ad81bd0b3ac93b68e",
+      "last_source_refs": {
+        "refs/heads/master": "2cd632d165458b778557647ad81bd0b3ac93b68e"
+      },
+      "last_synced_at": "2026-12-06T02:00:58+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/NationalSecurityAgency_ghidra_mirror",
+      "mirror_repository_id": 1485216794,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "master",
+      "source_full_name": "NationalSecurityAgency/ghidra",
+      "source_repository_id": 173228436,
+      "source_url": "https://github.com/NationalSecurityAgency/ghidra",
+      "status": "starred"
+    },
+    "50824485": {
+      "first_linked_at": "2026-12-06T02:00:53+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-04T20:45:52Z",
+      "last_source_head": "8eb6cef30416d3a0676bd98e6384c74e86dd6c9e",
+      "last_source_refs": {
+        "refs/heads/master": "8eb6cef30416d3a0676bd98e6384c74e86dd6c9e"
+      },
+      "last_synced_at": "2026-12-06T02:00:53+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/winsiderss_systeminformer_mirror",
+      "mirror_repository_id": 1485216699,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "master",
+      "source_full_name": "winsiderss/systeminformer",
+      "source_repository_id": 50824485,
+      "source_url": "https://github.com/winsiderss/systeminformer",
+      "status": "starred"
+    },
+    "651517185": {
+      "first_linked_at": "2026-12-06T02:02:29+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-01T12:27:30Z",
+      "last_source_head": "fbfab856a3914035fd744849903094cfcbf9e69d",
+      "last_source_refs": {
+        "refs/heads/deprecated": "fbfab856a3914035fd744849903094cfcbf9e69d"
+      },
+      "last_synced_at": "2026-12-06T02:02:29+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/NanmiCoder_MediaCrawler_mirror",
+      "mirror_repository_id": 1485237892,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "deprecated",
+      "source_full_name": "NanmiCoder/MediaCrawler",
+      "source_repository_id": 651517185,
+      "source_url": "https://github.com/NanmiCoder/MediaCrawler",
+      "status": "starred"
+    },
+    "72343657": {
+      "first_linked_at": "2026-12-06T02:00:39+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-05T17:46:03Z",
+      "last_source_head": "a30b05393768002f52a14b02fa8da374471c25a0",
+      "last_source_refs": {
+        "refs/heads/master": "a30b05393768002f52a14b02fa8da374471c25a0"
+      },
+      "last_synced_at": "2026-12-06T02:00:39+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/mifi_lossless-cut_mirror",
+      "mirror_repository_id": 1485216390,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "master",
+      "source_full_name": "mifi/lossless-cut",
+      "source_repository_id": 72343657,
+      "source_url": "https://github.com/mifi/lossless-cut",
+      "status": "starred"
+    },
+    "733416574": {
+      "first_linked_at": "2026-12-06T02:00:42+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-05T17:45:47Z",
+      "last_source_head": "68b93c5efeb98acb4309dbfd882442f7be755b5a",
+      "last_source_refs": {
+        "refs/heads/dev": "68b93c5efeb98acb4309dbfd882442f7be755b5a"
+      },
+      "last_synced_at": "2026-12-06T02:00:42+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/LeagueAkari_LeagueAkari_mirror",
+      "mirror_repository_id": 1485216459,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "dev",
+      "source_full_name": "LeagueAkari/LeagueAkari",
+      "source_repository_id": 733416574,
+      "source_url": "https://github.com/LeagueAkari/LeagueAkari",
+      "status": "starred"
+    },
+    "808144141": {
+      "first_linked_at": "2026-12-06T02:02:29+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2025-07-12T09:53:37Z",
+      "last_source_head": "9c7c54110705760267b07b6e6a6d406d1172a1bf",
+      "last_source_refs": {
+        "refs/heads/main": "9c7c54110705760267b07b6e6a6d406d1172a1bf"
+      },
+      "last_synced_at": "2026-12-06T02:02:29+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/DigitalPlatDev_FreeDomain_mirror",
+      "mirror_repository_id": 1485237959,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "DigitalPlatDev/FreeDomain",
+      "source_repository_id": 808144141,
+      "source_url": "https://github.com/DigitalPlatDev/FreeDomain",
+      "status": "starred"
+    },
+    "815831006": {
+      "first_linked_at": "2026-12-06T02:00:46+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-05T17:45:19Z",
+      "last_source_head": "3c0e57ba6ab7a0056d964dac54b0c2cc2aee1ec5",
+      "last_source_refs": {
+        "refs/heads/main": "3c0e57ba6ab7a0056d964dac54b0c2cc2aee1ec5"
+      },
+      "last_synced_at": "2026-12-06T02:00:46+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/hydy100_R3nzSkin_mirror",
+      "mirror_repository_id": 1485216528,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "hydy100/R3nzSkin",
+      "source_repository_id": 815831006,
+      "source_url": "https://github.com/hydy100/R3nzSkin",
+      "status": "starred"
+    },
+    "882197782": {
+      "first_linked_at": "2026-12-06T02:00:36+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-05T17:46:29Z",
+      "last_source_head": "da49f062c8210783067021ac8bb9ba654dff8e87",
+      "last_source_refs": {
+        "refs/heads/main": "da49f062c8210783067021ac8bb9ba654dff8e87"
+      },
+      "last_synced_at": "2026-12-06T02:00:36+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/MoeKoeMusic_MoeKoeMusic_mirror",
+      "mirror_repository_id": 1485216307,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "MoeKoeMusic/MoeKoeMusic",
+      "source_repository_id": 882197782,
+      "source_url": "https://github.com/MoeKoeMusic/MoeKoeMusic",
+      "status": "starred"
+    },
+    "988892963": {
+      "first_linked_at": "2026-12-06T02:02:08+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-01T13:55:32Z",
+      "last_source_head": "d4e8e9007ec12916395cfa3748d73d19e091fd6e",
+      "last_source_refs": {
+        "refs/heads/main": "d4e8e9007ec12916395cfa3748d73d19e091fd6e"
+      },
+      "last_synced_at": "2026-12-06T02:02:08+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/TencentCloudBase_CloudBase-AI-Toolkit_mirror",
+      "mirror_repository_id": 1485216964,
+      "name_strategy": "plain",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "TencentCloudBase/CloudBase-AI-Toolkit",
+      "source_repository_id": 988892963,
+      "source_url": "https://github.com/TencentCloudBase/CloudBase-AI-Toolkit",
+      "status": "starred"
+    }
+  },
+  "schema_version": 2
 }
