@@ -10,7 +10,7 @@ from pathlib import Path
 from star_sync.github import GitHubAPIError, GitHubClient
 from star_sync.git_mirror import GitMirror
 from star_sync.index import IndexStore
-from star_sync.models import DeletionGuardConfig, MirrorRecord, Repository, SyncConfig, TimeFilter, load_config
+from star_sync.models import DeletionGuardConfig, GitConfig, MirrorRecord, Repository, SyncConfig, TimeFilter, load_config
 from star_sync.naming import choose_mirror
 from star_sync.platform_sync import PlatformSynchronizer
 
@@ -180,6 +180,31 @@ class StarMirrorTests(unittest.TestCase):
         self.assertEqual(loaded[1].mirror_full_name, "me/project_mirror")
         path.unlink()
 
+    def test_missing_object_push_unshallows_source_before_retry(self):
+        """A shallow source is completed automatically after a remote missing-object rejection."""
+        calls = []
+        source = repository(1, "alice/project")
+        mirror = repository(2, "me/project_mirror")
+
+        def fake_git(command, **kwargs):
+            """Simulate the failed push, shallow check, unshallow fetch, and successful retry."""
+            calls.append(command)
+            if command[1] == "push" and len([item for item in calls if item[1] == "push"]) == 1:
+                return subprocess.CompletedProcess(command, 1, "remote: fatal: did not receive expected object abc\nerror: remote unpack failed: index-pack failed", "")
+            if command[1:3] == ["rev-parse", "--is-shallow-repository"]:
+                return subprocess.CompletedProcess(command, 0, "true\n", "")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        mirror_git = GitMirror("token", command_runner=fake_git)
+        mirror_git.push_mirror(
+            Path("tests/.source.git"),
+            mirror,
+            source,
+            GitConfig(mode="branch_latest", branches="default", depth=1, tags="none"),
+        )
+
+        self.assertEqual([command[1] for command in calls], ["push", "rev-parse", "fetch", "push"])
+        self.assertIn("--unshallow", calls[2])
     def test_mirror_push_uses_self_contained_pack(self):
         """Mirror pushes disable thin packs so the remote can unpack every object independently."""
         calls = []

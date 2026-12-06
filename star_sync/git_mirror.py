@@ -136,11 +136,25 @@ class GitMirror:
                     cwd=destination,
                 )
 
-    def push_mirror(self, source_directory: Path, mirror: Repository) -> None:
-        """Push every source ref to the private mirror, retrying one transient push conflict."""
+    def push_mirror(
+        self,
+        source_directory: Path,
+        mirror: Repository,
+        source: Repository | None = None,
+        git_config: GitConfig | None = None,
+    ) -> None:
+        """Push every source ref and recover shallow-pack object failures before retrying."""
+        push_args = ["push", "--mirror", "--no-thin", self._remote_url(mirror)]
         try:
-            self._command(["push", "--mirror", "--no-thin", self._remote_url(mirror)], cwd=source_directory)
+            self._command(push_args, cwd=source_directory)
         except GitCommandError as first_error:
+            # A shallow source can contain a tip commit whose parents are absent locally.
+            # GitHub may reject that pack with an expected-object/index-pack error.
+            if source is not None and self._is_missing_object_failure(first_error):
+                self._complete_shallow_source(source_directory, source, git_config)
+                self._command(push_args, cwd=source_directory)
+                return
+
             self._command(
                 [
                     "fetch",
@@ -153,9 +167,48 @@ class GitMirror:
             )
             self._remove_refs(source_directory, "refs/remotes/target/")
             try:
-                self._command(["push", "--mirror", "--no-thin", self._remote_url(mirror)], cwd=source_directory)
+                self._command(push_args, cwd=source_directory)
             except GitCommandError:
                 raise first_error
+
+    @staticmethod
+    def _is_missing_object_failure(error: GitCommandError) -> bool:
+        """Identify the remote receive-pack failures caused by an incomplete object set."""
+        output = error.output.lower()
+        return (
+            "did not receive expected object" in output
+            or "index-pack failed" in output
+            or "shallow update not allowed" in output
+        )
+
+    def _complete_shallow_source(
+        self,
+        source_directory: Path,
+        source: Repository,
+        git_config: GitConfig | None,
+    ) -> None:
+        """Complete selected shallow refs so GitHub receives every parent object it needs."""
+        shallow_state = self._command(["rev-parse", "--is-shallow-repository"], cwd=source_directory).strip()
+        if shallow_state != "true":
+            raise RuntimeError("remote rejected a complete Git repository with a missing-object error")
+
+        if git_config is None:
+            branches = [source.default_branch]
+            tag_refspecs: list[str] = []
+        else:
+            branches = self._source_branches(source, git_config)
+            if git_config.tags == "all":
+                tag_refspecs = ["+refs/tags/*:refs/tags/*"]
+            elif isinstance(git_config.tags, tuple):
+                tag_refspecs = [f"+refs/tags/{tag}:refs/tags/{tag}" for tag in git_config.tags]
+            else:
+                tag_refspecs = []
+
+        refspecs = [f"+refs/heads/{branch}:refs/heads/{branch}" for branch in branches]
+        self._command(
+            ["fetch", "--unshallow", "--no-tags", self._remote_url(source), *refspecs, *tag_refspecs],
+            cwd=source_directory,
+        )
 
     def ref_summary(self, source_directory: Path, default_branch: str) -> tuple[dict[str, str], str | None]:
         """Return branch heads and the default branch head from a mirror directory."""
@@ -284,7 +337,7 @@ class GitMirror:
                 ):
                     refs, head = self.ref_summary(source_directory, source.default_branch)
                     return "deletion_guarded", report, refs, head
-            self.push_mirror(source_directory, mirror)
+            self.push_mirror(source_directory, mirror, source, git_config)
             refs, head = self.ref_summary(source_directory, source.default_branch)
             return "updated", report, refs, head
 
@@ -308,5 +361,5 @@ class GitMirror:
                     return "skipped"
             if existing:
                 self.clone_mirror(mirror, target_directory)
-            self.push_mirror(source_directory, mirror)
+            self.push_mirror(source_directory, mirror, source, git_config)
             return "updated"
