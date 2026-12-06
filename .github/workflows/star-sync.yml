@@ -96,7 +96,7 @@ jobs:
       - name: Check out control repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -144,4 +144,21 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .star-sync/index.json
           git commit -m "chore: update star mirror index"
-          git push
+
+          for attempt in 1 2 3; do
+            echo "Synchronizing control branch before push, attempt ${attempt}/3"
+            git fetch --no-tags --prune origin main
+            if ! git rebase origin/main; then
+              echo "::error::Cannot rebase the control-index commit onto origin/main. Resolve the conflict and rerun the workflow."
+              git rebase --abort || true
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::The control repository changed during all push attempts. Rerun the workflow."
+              exit 1
+            fi
+            echo "The control repository changed during push. Retrying with the latest origin/main."
+          done
