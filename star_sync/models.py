@@ -126,7 +126,7 @@ class SyncConfig:
 
     deletion_guard: DeletionGuardConfig = field(default_factory=DeletionGuardConfig)
     schedule: str = "0 18 * * *"
-    git_command_timeout_seconds: int = 600
+    git_command_timeout_seconds: int = 1800
     git: GitConfig = field(default_factory=GitConfig)
     platform: PlatformConfig = field(default_factory=PlatformConfig)
 
@@ -143,6 +143,7 @@ class Repository:
     html_url: str
     default_branch: str
     private: bool
+    description: str = ""
 
     @classmethod
     def from_api(cls, payload: dict[str, Any]) -> "Repository":
@@ -157,6 +158,7 @@ class Repository:
             html_url=str(payload.get("html_url") or ""),
             default_branch=str(payload.get("default_branch") or "main"),
             private=bool(payload.get("private", False)),
+            description=str(payload.get("description") or ""),
         )
 
 
@@ -303,7 +305,7 @@ def load_config(path: str, overrides: dict[str, str] | None = None) -> SyncConfi
             fail_workflow=bool(guard.get("fail_workflow", False)),
         ),
         schedule=str(payload.get("schedule") or "0 18 * * *"),
-        git_command_timeout_seconds=int(payload.get("git_command_timeout_seconds", 600)),
+        git_command_timeout_seconds=int(payload.get("git_command_timeout_seconds", 1800)),
         git=GitConfig(
             mode=str(git_data.get("mode") or "branch_latest"),
             branches=_branch_value(git_data.get("branches"), "default"),

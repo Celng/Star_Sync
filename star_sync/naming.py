@@ -38,6 +38,18 @@ def choose_mirror(
             return NamingDecision(None, None, None, "indexed mirror full name does not match GitHub")
         return NamingDecision(mirror, None, record.name_strategy, None)
 
+    # A previous run can create the GitHub repository before its control-index commit is saved.
+    # Matching the creation description lets the next run reuse that repository instead of creating a second mirror.
+    mirror_description = f"Private Git mirror of {source.full_name}"
+    described_mirrors = [
+        repository
+        for repository in owned_repositories
+        if repository.description == mirror_description
+    ]
+    if described_mirrors:
+        mirror = sorted(described_mirrors, key=lambda repository: repository.repository_id)[0]
+        return NamingDecision(mirror, None, record.name_strategy if record else "discovered", None)
+
     reserved_by_other_record = {
         record.mirror_repository_id
         for repository_id, record in records.items()

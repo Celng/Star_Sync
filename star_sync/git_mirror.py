@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -51,13 +52,21 @@ class GitMirror:
         environment["STAR_SYNC_TOKEN"] = self.token
         environment["GIT_TERMINAL_PROMPT"] = "0"
         # These transport limits convert a stalled GitHub transfer into a bounded failure.
-        environment["GIT_HTTP_LOW_SPEED_LIMIT"] = "1024"
-        environment["GIT_HTTP_LOW_SPEED_TIME"] = "60"
-        environment["GIT_CONFIG_COUNT"] = "1"
+        # GitHub can deliver large shallow packs below 1 KiB/s for longer than one minute.
+        # Keep a very low abort threshold and let the command timeout handle a genuinely stalled transfer.
+        environment["GIT_HTTP_LOW_SPEED_LIMIT"] = "1"
+        environment["GIT_HTTP_LOW_SPEED_TIME"] = "600"
+        environment["GIT_CONFIG_COUNT"] = "4"
         environment["GIT_CONFIG_KEY_0"] = "credential.helper"
         environment[
             "GIT_CONFIG_VALUE_0"
         ] = '!f() { echo username=x-access-token; echo password="$STAR_SYNC_TOKEN"; }; f'
+        environment["GIT_CONFIG_KEY_1"] = "http.lowSpeedLimit"
+        environment["GIT_CONFIG_VALUE_1"] = "1"
+        environment["GIT_CONFIG_KEY_2"] = "http.lowSpeedTime"
+        environment["GIT_CONFIG_VALUE_2"] = "600"
+        environment["GIT_CONFIG_KEY_3"] = "http.version"
+        environment["GIT_CONFIG_VALUE_3"] = "HTTP/1.1"
         return environment
 
     def _command(self, args: list[str], cwd: Path | None = None) -> str:
@@ -146,13 +155,13 @@ class GitMirror:
         """Push every source ref and recover shallow-pack object failures before retrying."""
         push_args = ["push", "--mirror", "--no-thin", self._remote_url(mirror)]
         try:
-            self._command(push_args, cwd=source_directory)
+            self._push_with_transport_retries(push_args, source_directory)
         except GitCommandError as first_error:
             # A shallow source can contain a tip commit whose parents are absent locally.
             # GitHub may reject that pack with an expected-object/index-pack error.
             if source is not None and self._is_missing_object_failure(first_error):
                 self._complete_shallow_source(source_directory, source, git_config)
-                self._command(push_args, cwd=source_directory)
+                self._push_with_transport_retries(push_args, source_directory)
                 return
 
             self._command(
@@ -167,9 +176,36 @@ class GitMirror:
             )
             self._remove_refs(source_directory, "refs/remotes/target/")
             try:
-                self._command(push_args, cwd=source_directory)
+                self._push_with_transport_retries(push_args, source_directory)
             except GitCommandError:
                 raise first_error
+
+    def _push_with_transport_retries(self, push_args: list[str], source_directory: Path) -> None:
+        """Retry transient low-speed HTTP failures before returning a push error."""
+        attempts = 3
+        for attempt in range(attempts):
+            try:
+                self._command(push_args, cwd=source_directory)
+                return
+            except GitCommandError as error:
+                if attempt == attempts - 1 or not self._is_transient_push_failure(error):
+                    raise
+                time.sleep(5 * (attempt + 1))
+
+    @staticmethod
+    def _is_transient_push_failure(error: GitCommandError) -> bool:
+        """Identify HTTP transport failures that can succeed on a fresh pack upload."""
+        output = error.output.lower()
+        return any(
+            marker in output
+            for marker in (
+                "curl 28",
+                "rpc failed",
+                "unexpected disconnect",
+                "sideband packet",
+                "connection reset",
+            )
+        )
 
     @staticmethod
     def _is_missing_object_failure(error: GitCommandError) -> bool:

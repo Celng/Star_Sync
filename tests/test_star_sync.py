@@ -13,6 +13,7 @@ from star_sync.index import IndexStore
 from star_sync.models import DeletionGuardConfig, GitConfig, MirrorRecord, Repository, SyncConfig, TimeFilter, load_config
 from star_sync.naming import choose_mirror
 from star_sync.platform_sync import PlatformSynchronizer
+from star_sync.sync_engine import SyncEngine
 
 
 def repository(repository_id: int, full_name: str, default_branch: str = "main") -> Repository:
@@ -170,6 +171,29 @@ class StarMirrorTests(unittest.TestCase):
         self.assertEqual(decision.name, "alice_project_mirror")
         self.assertEqual(decision.strategy, "owner_prefixed")
 
+    def test_existing_described_mirror_is_reused_without_index(self):
+        """A mirror created before the index commit is reused on the next run."""
+        source = repository(1, "alice/project")
+        mirror = Repository(
+            2,
+            "me/alice_project_mirror",
+            "alice_project_mirror",
+            "me",
+            "https://github.com/me/alice_project_mirror.git",
+            "",
+            "main",
+            True,
+            "Private Git mirror of alice/project",
+        )
+        decision = choose_mirror(source, [mirror], {})
+        self.assertEqual(decision.mirror, mirror)
+
+    def test_duplicate_starred_entries_are_processed_once(self):
+        """Repeated pagination entries for one source produce one synchronization item."""
+        source = repository(1, "alice/project")
+        unique = SyncEngine._deduplicate_starred([(source, "one"), (source, "two")])
+        self.assertEqual(unique, [(source, "one")])
+
     def test_index_round_trip_preserves_unstarred_record(self):
         """An unstarred record remains persisted for future re-star recovery."""
         path = Path("tests/.index-round-trip.json")
@@ -216,6 +240,16 @@ class StarMirrorTests(unittest.TestCase):
 
         self.assertEqual([command[1] for command in calls], ["push", "rev-parse", "fetch", "push"])
         self.assertIn("--unshallow", calls[2])
+    def test_git_environment_raises_low_speed_threshold(self):
+        """Git receives a low-speed threshold that allows large packs to remain connected."""
+        mirror_git = GitMirror("token")
+        environment = mirror_git._environment()
+        self.assertEqual(environment["GIT_HTTP_LOW_SPEED_LIMIT"], "1")
+        self.assertEqual(environment["GIT_HTTP_LOW_SPEED_TIME"], "600")
+        self.assertEqual(environment["GIT_CONFIG_VALUE_1"], "1")
+        self.assertEqual(environment["GIT_CONFIG_VALUE_2"], "600")
+        self.assertEqual(environment["GIT_CONFIG_VALUE_3"], "HTTP/1.1")
+
     def test_mirror_push_uses_self_contained_pack(self):
         """Mirror pushes disable thin packs so the remote can unpack every object independently."""
         calls = []

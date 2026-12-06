@@ -46,7 +46,7 @@ class SyncEngine:
     def run(self) -> int:
         """Process all current stars, preserve unstarred mirrors, and save the index."""
         records = self.index_store.load()
-        starred = self.client.list_starred()
+        starred = self._deduplicate_starred(self.client.list_starred())
         owned = self.client.list_owned_repositories()
         starred_ids = set()
 
@@ -70,6 +70,21 @@ class SyncEngine:
         if self.guard_triggered and self.config.deletion_guard.fail_workflow:
             return 1
         return 0
+
+    @staticmethod
+    def _deduplicate_starred(starred: list[tuple[Repository, str | None]]) -> list[tuple[Repository, str | None]]:
+        """Keep the first API entry for each source repository while preserving star order."""
+        unique = []
+        seen_ids = set()
+        seen_names = set()
+        for source, starred_at in starred:
+            name_key = source.full_name.casefold()
+            if source.repository_id in seen_ids or name_key in seen_names:
+                continue
+            seen_ids.add(source.repository_id)
+            seen_names.add(name_key)
+            unique.append((source, starred_at))
+        return unique
 
     def _process_starred(
         self,
