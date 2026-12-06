@@ -15,6 +15,18 @@ on:
         description: "Positive depth, full, or config"
         required: false
         default: "config"
+      repository_visibility:
+        description: "New mirror visibility"
+        type: choice
+        options: [config, private, public]
+        required: false
+        default: config
+      actions_disabled:
+        description: "Disable Actions on mirror repositories"
+        type: choice
+        options: [config, true, false]
+        required: false
+        default: config
       pull_requests:
         description: "Enable Pull Request migration for this run"
         type: choice
@@ -109,6 +121,8 @@ jobs:
           SYNC_GIT_MODE: ${{ inputs.git_mode }}
           SYNC_GIT_BRANCHES: ${{ inputs.git_branches }}
           SYNC_GIT_DEPTH: ${{ inputs.git_depth }}
+          SYNC_REPOSITORY_VISIBILITY: ${{ inputs.repository_visibility }}
+          SYNC_ACTIONS_DISABLED: ${{ inputs.actions_disabled }}
           SYNC_PULL_REQUESTS: ${{ inputs.pull_requests }}
           SYNC_ISSUES: ${{ inputs.issues }}
           SYNC_ISSUE_COMMENTS: ${{ inputs.issue_comments }}

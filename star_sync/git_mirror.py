@@ -346,6 +346,7 @@ class GitMirror:
         existing: bool,
         guard: DeletionGuardConfig,
         git_config: GitConfig | None = None,
+        before_push: Callable[[], None] | None = None,
     ) -> tuple[str, DeletionReport, dict[str, str], str | None]:
         """Prepare, guard, and push one configured mirror update."""
         with self._temporary_directory(prefix="star-sync-") as temporary_directory:
@@ -373,6 +374,8 @@ class GitMirror:
                 ):
                     refs, head = self.ref_summary(source_directory, source.default_branch)
                     return "deletion_guarded", report, refs, head
+            if before_push is not None:
+                before_push()
             self.push_mirror(source_directory, mirror, source, git_config)
             refs, head = self.ref_summary(source_directory, source.default_branch)
             return "updated", report, refs, head

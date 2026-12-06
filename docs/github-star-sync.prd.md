@@ -457,7 +457,13 @@ Release 迁移包含标签名、标题、正文、草稿状态、预发布状态
     "time.mode": "all、before、after 或 between。",
     "releases.assets": "none 或 all，默认 none。"
   },
-  "schema_version": 2,
+  "schema_version": 3,
+  "repository": {
+    "visibility": "private"
+  },
+  "actions": {
+    "disabled": true
+  },
   "git": {
     "mode": "branch_latest",
     "branches": "default",
@@ -562,3 +568,50 @@ Job Summary 至少输出以下分类。
 | C8 | `workflow_dispatch` 是否允许本次运行覆盖配置中的对象开关和时间筛选 | 已确认允许覆盖配置 | 决定手动运行的临时控制方式 |
 
 C1-C8 已按用户确认冻结，进入代码实现阶段。
+
+
+
+## 15.13 Action 禁用和仓库类型变更需求
+
+### 15.13.1 配置项
+
+| 配置路径 | 类型 | 默认值 | 取值 | 作用 |
+|---|---|---|---|---|
+| `repository.visibility` | 字符串 | `private` | `private`、`public` | 控制新建镜像仓库的 GitHub 可见性 |
+| `actions.disabled` | 布尔值 | `true` | `true`、`false` | 控制是否在推送镜像前禁用目标仓库的 GitHub Actions |
+
+旧配置没有这些字段时，按上述默认值解析。`actions.disabled` 默认开启，保证镜像仓库接收源仓库 Workflow 文件后不会自动运行其中的 Workflow。
+
+### 15.13.2 Action 禁用流程
+
+1. 同步任务读取 `actions.disabled`，缺少时使用 `true`。
+2. 当前源仓库按现有 Git 配置在本地临时目录准备镜像内容。
+3. 执行删除保护检查。
+4. 删除保护通过后，且 `actions.disabled` 为 `true` 时，调用 GitHub REST API `PUT /repos/{owner}/{repo}/actions/permissions`，提交 `{"enabled": false}`。
+5. 远端仓库 Actions 设置成功后，执行现有 Git push。
+6. `actions.disabled` 为 `false` 时跳过远端禁用设置，直接执行现有 Git push。
+7. 本地源仓库目录、提交树、历史、分支和标签不做改名或内容改写。
+8. Action 设置失败时不执行该源仓库本次 Git push，记录仓库级错误并继续处理其他源仓库。
+
+### 15.13.3 仓库可见性流程
+
+1. 同步任务读取 `repository.visibility`，缺少时使用 `private`。
+2. 新镜像仓库创建请求使用 `private: true` 或 `private: false`，分别对应 `private` 和 `public`。
+3. GitHub 返回的仓库对象写入控制索引，后续同步沿用现有镜像关联。
+4. 已存在镜像仓库不根据配置自动改变可见性，配置只影响新建仓库。
+5. 创建仓库失败时不执行该源仓库的 Git push，记录仓库级错误并继续处理其他源仓库。
+
+### 15.13.4 手动运行覆盖
+
+`workflow_dispatch` 增加以下输入。
+
+| 输入 | 类型 | 默认值 | 行为 |
+|---|---|---|---|
+| `repository_visibility` | choice | `config` | `config` 读取配置，`private` 或 `public` 只影响本次运行的新建仓库 |
+| `actions_disabled` | choice | `config` | `config` 读取配置，`true` 或 `false` 只影响本次运行 |
+
+单次覆盖不会写回配置文件。已有镜像仓库仍保持当前可见性。
+
+### 15.13.5 权限和结果反馈
+
+目标仓库 Actions 设置需要令牌具备该仓库的管理权限。GitHub API 返回 `204` 时视为设置成功。Action 禁用状态、仓库可见性、设置结果和失败原因写入运行日志和 Job Summary。

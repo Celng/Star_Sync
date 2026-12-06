@@ -15,7 +15,13 @@
     "releases.assets": "none=不复制附件，all=下载并上传 Release 附件。默认 none。",
     "workflow_dispatch": "手动运行时可覆盖 Git 模式、分支、深度和平台对象开关，config 表示沿用配置文件。"
   },
-  "schema_version": 2,
+  "schema_version": 3,
+  "repository": {
+    "visibility": "private"
+  },
+  "actions": {
+    "disabled": true
+  },
   "deletion_guard": {
     "enabled": true,
     "max_deleted_files": 100,

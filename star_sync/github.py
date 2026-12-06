@@ -375,15 +375,15 @@ class GitHubClient:
         _, _, result = self._request("POST", self._repo_path(repository, f"/pulls/{pull_number}/comments"), payload)
         return result
 
-    def create_private_repository(self, name: str, description: str) -> Repository:
-        """Create one private repository for a source mirror."""
+    def create_repository(self, name: str, description: str, private: bool = True) -> Repository:
+        """Create one mirror repository with the requested GitHub visibility."""
         _, _, payload = self._request(
             "POST",
             "/user/repos",
             {
                 "name": name,
                 "description": description,
-                "private": True,
+                "private": private,
                 "has_issues": False,
                 "has_projects": False,
                 "has_wiki": False,
@@ -391,3 +391,15 @@ class GitHubClient:
             },
         )
         return Repository.from_api(payload)
+
+    def create_private_repository(self, name: str, description: str) -> Repository:
+        """Create a private mirror through the compatibility API used by older callers."""
+        return self.create_repository(name, description, private=True)
+
+    def set_actions_enabled(self, repository: Repository, enabled: bool) -> None:
+        """Enable or disable GitHub Actions for one mirror repository before push."""
+        self._request(
+            "PUT",
+            self._repo_path(repository, "/actions/permissions"),
+            {"enabled": enabled},
+        )

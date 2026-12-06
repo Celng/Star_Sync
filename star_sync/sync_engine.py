@@ -127,9 +127,10 @@ class SyncEngine:
             if mirror is None:
                 if decision.name is None:
                     raise RuntimeError("mirror name was not resolved")
-                mirror = self.client.create_private_repository(
+                mirror = self.client.create_repository(
                     decision.name,
-                    f"Private Git mirror of {source.full_name}",
+                    f"Git mirror of {source.full_name}",
+                    private=self.config.repository.visibility == "private",
                 )
                 owned.append(mirror)
                 record.mirror_repository_id = mirror.repository_id
@@ -147,6 +148,11 @@ class SyncEngine:
                 existing=existing,
                 guard=self.config.deletion_guard,
                 git_config=self.config.git,
+                before_push=(
+                    None
+                    if not self.config.actions.disabled
+                    else lambda: self.client.set_actions_enabled(mirror, enabled=False)
+                ),
             )
             if status == "deletion_guarded":
                 self.guard_triggered = True

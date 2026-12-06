@@ -33,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
         "git_mode": "SYNC_GIT_MODE",
         "git_branches": "SYNC_GIT_BRANCHES",
         "git_depth": "SYNC_GIT_DEPTH",
+        "repository_visibility": "SYNC_REPOSITORY_VISIBILITY",
+        "actions_disabled": "SYNC_ACTIONS_DISABLED",
         "pull_requests": "SYNC_PULL_REQUESTS",
         "issues": "SYNC_ISSUES",
         "issue_comments": "SYNC_ISSUE_COMMENTS",

@@ -121,12 +121,28 @@ class PlatformConfig:
 
 
 @dataclass(frozen=True)
+class RepositoryConfig:
+    """Define the visibility used when a new mirror repository is created."""
+
+    visibility: str = "private"
+
+
+@dataclass(frozen=True)
+class ActionsConfig:
+    """Define whether Actions are disabled on mirror repositories before push."""
+
+    disabled: bool = True
+
+
+@dataclass(frozen=True)
 class SyncConfig:
     """Hold runtime configuration loaded from the control repository."""
 
     deletion_guard: DeletionGuardConfig = field(default_factory=DeletionGuardConfig)
     schedule: str = "0 18 * * *"
     git_command_timeout_seconds: int = 1800
+    repository: RepositoryConfig = field(default_factory=RepositoryConfig)
+    actions: ActionsConfig = field(default_factory=ActionsConfig)
     git: GitConfig = field(default_factory=GitConfig)
     platform: PlatformConfig = field(default_factory=PlatformConfig)
 
@@ -290,6 +306,8 @@ def load_config(path: str, overrides: dict[str, str] | None = None) -> SyncConfi
     config_path = Path(path)
     payload = json.loads(config_path.read_text(encoding="utf-8-sig")) if config_path.exists() else {}
     guard = payload.get("deletion_guard") or {}
+    repository_data = payload.get("repository") or {}
+    actions_data = payload.get("actions") or {}
     git_data = payload.get("git") or {}
     platform = payload.get("platform") or {}
     pull_data = platform.get("pull_requests") or {}
@@ -297,6 +315,9 @@ def load_config(path: str, overrides: dict[str, str] | None = None) -> SyncConfi
     issue_comments = platform.get("issue_comments") or {}
     wiki_data = platform.get("wiki") or {}
     release_data = platform.get("releases") or {}
+    visibility = str(repository_data.get("visibility") or "private").lower()
+    if visibility not in {"private", "public"}:
+        raise ValueError("repository.visibility must be private or public")
     config = SyncConfig(
         deletion_guard=DeletionGuardConfig(
             enabled=bool(guard.get("enabled", True)),
@@ -306,6 +327,8 @@ def load_config(path: str, overrides: dict[str, str] | None = None) -> SyncConfi
         ),
         schedule=str(payload.get("schedule") or "0 18 * * *"),
         git_command_timeout_seconds=int(payload.get("git_command_timeout_seconds", 1800)),
+        repository=RepositoryConfig(visibility=visibility),
+        actions=ActionsConfig(disabled=bool(actions_data.get("disabled", True))),
         git=GitConfig(
             mode=str(git_data.get("mode") or "branch_latest"),
             branches=_branch_value(git_data.get("branches"), "default"),
@@ -362,6 +385,14 @@ def apply_overrides(config: SyncConfig, overrides: dict[str, str]) -> SyncConfig
     if depth_value not in {None, "", "config"}:
         depth = depth_value if depth_value == "full" else int(depth_value)
 
+    # The visibility and Actions inputs are one-run controls and never write back to JSON.
+    visibility_value = overrides.get("repository_visibility")
+    visibility = config.repository.visibility if visibility_value in {None, "", "config"} else visibility_value.lower()
+    if visibility not in {"private", "public"}:
+        raise ValueError("repository_visibility must be private or public")
+    repository = RepositoryConfig(visibility=visibility)
+    actions = ActionsConfig(disabled=override_bool(config.actions.disabled, "actions_disabled"))
+
     # Mode and branch scope use the same sentinel semantics as depth.
     mode_value = overrides.get("git_mode")
     branches_value = overrides.get("git_branches")
@@ -415,6 +446,8 @@ def apply_overrides(config: SyncConfig, overrides: dict[str, str]) -> SyncConfig
         deletion_guard=config.deletion_guard,
         schedule=config.schedule,
         git_command_timeout_seconds=config.git_command_timeout_seconds,
+        repository=repository,
+        actions=actions,
         git=git,
         platform=platform,
     )

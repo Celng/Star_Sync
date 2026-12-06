@@ -10,7 +10,7 @@ from pathlib import Path
 from star_sync.github import GitHubAPIError, GitHubClient
 from star_sync.git_mirror import GitMirror
 from star_sync.index import IndexStore
-from star_sync.models import DeletionGuardConfig, GitConfig, MirrorRecord, Repository, SyncConfig, TimeFilter, load_config
+from star_sync.models import ActionsConfig, DeletionGuardConfig, GitConfig, MirrorRecord, Repository, RepositoryConfig, SyncConfig, TimeFilter, load_config
 from star_sync.naming import choose_mirror
 from star_sync.platform_sync import PlatformSynchronizer
 from star_sync.sync_engine import SyncEngine
@@ -47,6 +47,68 @@ class FakeTransport:
 
 class StarMirrorTests(unittest.TestCase):
     """Cover the behavior that protects remote mirrors from accidental loss."""
+
+    def test_create_repository_uses_requested_visibility(self):
+        """A new mirror sends the configured public visibility to GitHub."""
+        captured = {}
+        response_payload = {
+            "id": 2,
+            "full_name": "me/project_mirror",
+            "name": "project_mirror",
+            "owner": {"login": "me"},
+            "clone_url": "https://github.com/me/project_mirror.git",
+            "html_url": "https://github.com/me/project_mirror",
+            "default_branch": "main",
+            "private": False,
+        }
+
+        def transport(method, path, body, headers):
+            """Capture the repository creation payload."""
+            captured["body"] = json.loads(body)
+            return 201, {}, json.dumps(response_payload).encode()
+
+        client = GitHubClient("token", request_function=transport)
+        client.create_repository("project_mirror", "mirror", private=False)
+
+        self.assertFalse(captured["body"]["private"])
+
+    def test_disabling_actions_uses_repository_permissions_endpoint(self):
+        """The Actions setting is sent to the repository permissions endpoint."""
+        captured = {}
+
+        def transport(method, path, body, headers):
+            """Capture the endpoint, method, and JSON setting."""
+            captured.update(method=method, path=path, body=json.loads(body))
+            return 204, {}, b""
+
+        client = GitHubClient("token", request_function=transport)
+        client.set_actions_enabled(repository(2, "me/project_mirror"), enabled=False)
+
+        self.assertEqual(captured, {
+            "method": "PUT",
+            "path": "/repos/me/project_mirror/actions/permissions",
+            "body": {"enabled": False},
+        })
+
+    def test_default_security_configuration_disables_actions_and_keeps_private_visibility(self):
+        """Missing new fields retain the safe defaults for old configuration files."""
+        config = load_config("tests/.missing-config.json")
+
+        self.assertEqual(config.repository, RepositoryConfig(visibility="private"))
+        self.assertEqual(config.actions, ActionsConfig(disabled=True))
+
+    def test_dispatch_overrides_visibility_and_actions_for_one_run(self):
+        """Workflow inputs override the new settings without changing persisted configuration."""
+        config = load_config(
+            ".star-sync/config.json",
+            {"repository_visibility": "public", "actions_disabled": "false"},
+        )
+        persisted = load_config(".star-sync/config.json")
+
+        self.assertEqual(config.repository.visibility, "public")
+        self.assertFalse(config.actions.disabled)
+        self.assertEqual(persisted.repository.visibility, "private")
+        self.assertTrue(persisted.actions.disabled)
 
     def test_json_request_body_has_no_utf8_bom(self):
         """GitHub API request bodies remain standard UTF-8 JSON without a byte-order mark."""
@@ -320,6 +382,87 @@ class StarMirrorTests(unittest.TestCase):
         self.assertEqual(report.deleted_files, 1)
         self.assertFalse(any(command[1] == "push" for command in fake_git.calls))
         self.assertTrue(any(command[1:3] == ["update-ref", "-d"] for command in fake_git.calls))
+
+    def test_before_push_callback_runs_before_mirror_push(self):
+        """The remote Actions setting is applied before the first mirror push command."""
+        source = repository(1, "alice/project")
+        mirror = repository(2, "me/project_mirror")
+        events = []
+
+        def fake_git(command, **kwargs):
+            """Record Git commands without contacting a remote repository."""
+            if command[1] == "push":
+                events.append("push")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        class FakeTemporaryDirectory:
+            """Provide a deterministic temporary root for this command-order test."""
+
+            def __enter__(self):
+                """Return a path accepted by the fake Git runner."""
+                return str(Path.cwd() / "tests" / ".fake-git-temp")
+
+            def __exit__(self, exception_type, exception, traceback):
+                """Leave the fake path untouched because no files are created."""
+                return False
+
+        mirror_git = GitMirror(
+            "token",
+            command_runner=fake_git,
+            temp_directory_factory=lambda prefix: FakeTemporaryDirectory(),
+        )
+        mirror_git.sync(
+            source,
+            mirror,
+            existing=False,
+            guard=DeletionGuardConfig(),
+            before_push=lambda: events.append("actions-disabled"),
+        )
+
+        self.assertEqual(events, ["actions-disabled", "push"])
+
+    def test_before_push_failure_prevents_mirror_push(self):
+        """A failed remote Actions setting prevents the mirror push."""
+        source = repository(1, "alice/project")
+        mirror = repository(2, "me/project_mirror")
+        pushed = []
+
+        def fake_git(command, **kwargs):
+            """Record Git commands without contacting a remote repository."""
+            if command[1] == "push":
+                pushed.append(command)
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        class FakeTemporaryDirectory:
+            """Provide a deterministic temporary root for this failure-path test."""
+
+            def __enter__(self):
+                """Return a path accepted by the fake Git runner."""
+                return str(Path.cwd() / "tests" / ".fake-git-temp")
+
+            def __exit__(self, exception_type, exception, traceback):
+                """Leave the fake path untouched because no files are created."""
+                return False
+
+        mirror_git = GitMirror(
+            "token",
+            command_runner=fake_git,
+            temp_directory_factory=lambda prefix: FakeTemporaryDirectory(),
+        )
+        def fail_before_push():
+            """Simulate a failed remote Actions configuration request."""
+            raise RuntimeError("actions unavailable")
+
+        with self.assertRaisesRegex(RuntimeError, "actions unavailable"):
+            mirror_git.sync(
+                source,
+                mirror,
+                existing=False,
+                guard=DeletionGuardConfig(),
+                before_push=fail_before_push,
+            )
+
+        self.assertEqual(pushed, [])
 
     def test_long_generated_names_keep_mirror_suffix(self):
         """Long source names are shortened without dropping the required suffix."""
