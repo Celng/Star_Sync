@@ -1,4 +1,4 @@
-﻿"""Mirror repository naming and collision decisions."""
+"""Mirror repository naming and collision decisions."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def choose_mirror(
         if recorded_mirror:
             return NamingDecision(recorded_mirror, None, record.name_strategy, None)
         return NamingDecision(None, recorded_name, record.name_strategy, None)
-    if plain_name.casefold() not in by_name and not record:
+    if plain_name.casefold() not in by_name and record and record.mirror_repository_id is None and not record.mirror_full_name:
         return NamingDecision(None, plain_name, "plain", None)
     if plain_name.casefold() in by_name:
         existing = by_name[plain_name.casefold()]
@@ -62,4 +62,3 @@ def choose_mirror(
     if owner_prefix_name.casefold() not in by_name:
         return NamingDecision(None, owner_prefix_name, "owner_prefixed", None)
     return NamingDecision(None, None, None, "both mirror names are already occupied")
-

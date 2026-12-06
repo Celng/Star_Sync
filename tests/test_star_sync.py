@@ -151,6 +151,17 @@ class StarMirrorTests(unittest.TestCase):
         self.assertEqual(len(starred), 101)
         self.assertIn("page=2", transport.paths[1])
 
+    def test_empty_index_record_can_use_available_plain_mirror_name(self):
+        """A newly created empty index record still represents a repository without a mirror."""
+        source = repository(1, "NousResearch/hermes-agent")
+        occupied = [repository(2, "Celng/NousResearch_hermes-agent_mirror")]
+        records = {1: MirrorRecord(source_repository_id=1, source_full_name=source.full_name, source_url="", source_default_branch="main")}
+
+        decision = choose_mirror(source, occupied, records)
+
+        self.assertEqual(decision.name, "hermes-agent_mirror")
+        self.assertEqual(decision.strategy, "plain")
+        self.assertIsNone(decision.conflict)
     def test_owner_prefixed_name_is_used_for_non_tool_collision(self):
         """A repository already using the plain suffix gets a safe fallback name."""
         source = repository(1, "alice/project")
