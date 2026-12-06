@@ -180,6 +180,22 @@ class StarMirrorTests(unittest.TestCase):
         self.assertEqual(loaded[1].mirror_full_name, "me/project_mirror")
         path.unlink()
 
+    def test_mirror_push_uses_self_contained_pack(self):
+        """Mirror pushes disable thin packs so the remote can unpack every object independently."""
+        calls = []
+
+        def fake_git(command, **kwargs):
+            """Record a successful push without invoking a real remote."""
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        mirror_git = GitMirror("token", command_runner=fake_git)
+        mirror_git.push_mirror(Path("tests/.source.git"), repository(2, "me/project_mirror"))
+
+        self.assertEqual(calls[0][1:4], ["push", "--mirror", "--no-thin"])
+
+
+
     def test_deletion_guard_skips_push_and_cleans_comparison_refs(self):
         """A guarded update never pushes and removes temporary refs before returning."""
         source = repository(1, "alice/project")

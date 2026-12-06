@@ -139,7 +139,7 @@ class GitMirror:
     def push_mirror(self, source_directory: Path, mirror: Repository) -> None:
         """Push every source ref to the private mirror, retrying one transient push conflict."""
         try:
-            self._command(["push", "--mirror", self._remote_url(mirror)], cwd=source_directory)
+            self._command(["push", "--mirror", "--no-thin", self._remote_url(mirror)], cwd=source_directory)
         except GitCommandError as first_error:
             self._command(
                 [
@@ -153,7 +153,7 @@ class GitMirror:
             )
             self._remove_refs(source_directory, "refs/remotes/target/")
             try:
-                self._command(["push", "--mirror", self._remote_url(mirror)], cwd=source_directory)
+                self._command(["push", "--mirror", "--no-thin", self._remote_url(mirror)], cwd=source_directory)
             except GitCommandError:
                 raise first_error
 
@@ -310,8 +310,3 @@ class GitMirror:
                 self.clone_mirror(mirror, target_directory)
             self.push_mirror(source_directory, mirror)
             return "updated"
-
-
-
-
-
