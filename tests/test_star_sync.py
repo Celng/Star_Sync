@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import io
 import subprocess
 import unittest
 from pathlib import Path
@@ -214,47 +215,125 @@ class StarMirrorTests(unittest.TestCase):
         self.assertEqual(len(starred), 101)
         self.assertIn("page=2", transport.paths[1])
 
-    def test_empty_index_record_can_use_available_plain_mirror_name(self):
-        """A newly created empty index record still represents a repository without a mirror."""
+    def test_new_mirror_uses_prefix_without_owner_name(self):
+        """新镜像名称只使用 MIRROR_ 前缀，不再拼接源仓库作者名。"""
         source = repository(1, "NousResearch/hermes-agent")
-        occupied = [repository(2, "Celng/NousResearch_hermes-agent_mirror")]
-        records = {1: MirrorRecord(source_repository_id=1, source_full_name=source.full_name, source_url="", source_default_branch="main")}
-
-        decision = choose_mirror(source, occupied, records)
-
-        self.assertEqual(decision.name, "hermes-agent_mirror")
-        self.assertEqual(decision.strategy, "plain")
+        decision = choose_mirror(source, [], {})
+        self.assertEqual(decision.name, "MIRROR_hermes-agent")
+        self.assertEqual(decision.strategy, "prefix")
         self.assertIsNone(decision.conflict)
-    def test_owner_prefixed_name_is_used_for_non_tool_collision(self):
-        """A repository already using the plain suffix gets a safe fallback name."""
-        source = repository(1, "alice/project")
-        occupied = repository(2, "me/project_mirror")
-        decision = choose_mirror(source, [occupied], {})
-        self.assertEqual(decision.name, "alice_project_mirror")
-        self.assertEqual(decision.strategy, "owner_prefixed")
 
-    def test_existing_described_mirror_is_reused_without_index(self):
-        """A mirror created before the index commit is reused on the next run."""
+    def test_occupied_mirror_name_is_a_conflict(self):
+        """目标名称已被非镜像仓库占用时必须停止，避免把其内容当作镜像覆盖。"""
+        source = repository(1, "alice/project")
+        occupied = repository(2, "me/MIRROR_project")
+        decision = choose_mirror(source, [occupied], {})
+        self.assertIsNone(decision.name)
+        self.assertIn("occupied", decision.conflict)
+
+    def test_existing_managed_mirror_is_reused_without_index(self):
+        """索引尚未提交时，可按严格匹配的镜像描述恢复已创建的目标。"""
         source = repository(1, "alice/project")
         mirror = Repository(
             2,
-            "me/alice_project_mirror",
-            "alice_project_mirror",
+            "me/MIRROR_project",
+            "MIRROR_project",
             "me",
-            "https://github.com/me/alice_project_mirror.git",
+            "https://github.com/me/MIRROR_project.git",
             "",
             "main",
             True,
-            "Private Git mirror of alice/project",
+            "Git mirror of alice/project",
         )
         decision = choose_mirror(source, [mirror], {})
         self.assertEqual(decision.mirror, mirror)
+
+    def test_indexed_unmanaged_repository_is_rejected(self):
+        """索引指向的目标若没有当前源仓库的镜像标记，必须拒绝写入。"""
+        source = repository(1, "alice/project")
+        imported = Repository(
+            2,
+            "me/imported-project",
+            "imported-project",
+            "me",
+            "https://github.com/me/imported-project.git",
+            "",
+            "main",
+            True,
+            "Imported from a third-party fork",
+        )
+        record = MirrorRecord(
+            source_repository_id=1,
+            source_full_name=source.full_name,
+            source_url=source.html_url,
+            source_default_branch=source.default_branch,
+            mirror_repository_id=2,
+            mirror_full_name=imported.full_name,
+        )
+        decision = choose_mirror(source, [imported], {1: record})
+        self.assertIsNotNone(decision.conflict)
+        self.assertIn("unmanaged", decision.conflict)
 
     def test_duplicate_starred_entries_are_processed_once(self):
         """Repeated pagination entries for one source produce one synchronization item."""
         source = repository(1, "alice/project")
         unique = SyncEngine._deduplicate_starred([(source, "one"), (source, "two")])
         self.assertEqual(unique, [(source, "one")])
+
+    def test_deleted_source_is_retained_without_git_sync(self):
+        """源仓库已返回 404 时保留镜像，并且不进入任何 Git 同步操作。"""
+        source = repository(1, "deleted/project")
+        record = MirrorRecord(
+            source_repository_id=1,
+            source_full_name=source.full_name,
+            source_url=source.html_url,
+            source_default_branch=source.default_branch,
+            mirror_repository_id=2,
+            mirror_full_name="me/MIRROR_project",
+        )
+
+        class DeletedSourceClient:
+            """提供同步引擎所需最小接口，并将历史源仓库模拟为 404。"""
+
+            def list_starred(self):
+                """返回空 Star 列表，模拟源仓库已不再出现在当前列表。"""
+                return []
+
+            def list_owned_repositories(self):
+                """返回空的自有仓库列表，当前分支不会使用该列表。"""
+                return []
+
+            def get_repository(self, full_name):
+                """以 404 表示 GitHub 已删除该源仓库。"""
+                raise GitHubAPIError(404, "Not Found", f"/repos/{full_name}")
+
+        class FailingGitMirror:
+            """记录任何意外 Git 调用，确保删除源仓库不会触发写入。"""
+
+            def sync(self, *args, **kwargs):
+                """如果被调用则立即失败，因为该场景必须在 Git 层之前返回。"""
+                raise AssertionError("deleted source must not enter Git synchronization")
+
+        index_path = Path("tests") / ".deleted-source-index.json"
+        try:
+            IndexStore(index_path).save({1: record})
+            engine = SyncEngine(
+                DeletedSourceClient(),
+                FailingGitMirror(),
+                IndexStore(index_path),
+                SyncConfig(),
+                output=io.StringIO(),
+            )
+
+            self.assertEqual(engine.run(), 0)
+            saved = IndexStore(index_path).load()[1]
+        finally:
+            index_path.unlink(missing_ok=True)
+            index_path.with_suffix(".tmp").unlink(missing_ok=True)
+
+        self.assertEqual(saved.status, "source_deleted")
+        self.assertEqual(saved.mirror_full_name, "me/MIRROR_project")
+        self.assertEqual(engine.results[0].status, "source_deleted")
 
     def test_index_round_trip_preserves_unstarred_record(self):
         """An unstarred record remains persisted for future re-star recovery."""
@@ -464,12 +543,12 @@ class StarMirrorTests(unittest.TestCase):
 
         self.assertEqual(pushed, [])
 
-    def test_long_generated_names_keep_mirror_suffix(self):
-        """Long source names are shortened without dropping the required suffix."""
+    def test_long_generated_names_keep_mirror_prefix(self):
+        """长仓库名截断后仍保留 MIRROR_ 前缀。"""
         source = repository(1, f"alice/{'x' * 100}")
         decision = choose_mirror(source, [], {})
         self.assertEqual(len(decision.name), 100)
-        self.assertTrue(decision.name.endswith("_mirror"))
+        self.assertTrue(decision.name.startswith("MIRROR_"))
 
     def test_deletion_guard_defaults_match_confirmed_requirements(self):
         """The persisted configuration enables the confirmed 100-file or 20-percent guard."""

@@ -10,7 +10,7 @@ from typing import Callable
 from .github import GitHubClient, GitHubAPIError
 from .index import IndexStore
 from .models import MirrorRecord, Repository, SyncConfig, SyncResult
-from .naming import choose_mirror
+from .naming import choose_mirror, mirror_description
 from .platform_sync import PlatformSynchronizer
 
 
@@ -55,13 +55,27 @@ class SyncEngine:
             starred_ids.add(source.repository_id)
             self._process_starred(source, starred_at, owned, records)
 
-        # This loop marks historical mirrors as unstarred without deleting or contacting their remote repositories.
+        # 历史记录不在本轮 Star 列表时先检查源仓库是否仍存在，避免把删除源仓库误判成普通取消 Star。
         for source_id, record in records.items():
-            if source_id not in starred_ids and record.status != "unstarred":
-                record.status = "unstarred"
+            if source_id in starred_ids:
+                continue
+            if record.status in {"unstarred", "source_deleted"} and not record.last_error:
+                continue
+            source_status = self._classify_missing_source(record)
+            if source_status == "source_deleted":
+                record.status = "source_deleted"
+                record.last_error = None
                 self.results.append(
-                    SyncResult(record.source_full_name, record.mirror_full_name, "unstarred", "mirror retained")
+                    SyncResult(record.source_full_name, record.mirror_full_name, "source_deleted", "mirror retained")
                 )
+                continue
+            if source_status == "source_check_error":
+                continue
+            record.status = "unstarred"
+            record.last_error = None
+            self.results.append(
+                SyncResult(record.source_full_name, record.mirror_full_name, "unstarred", "mirror retained")
+            )
 
         self.index_store.save(records)
         self._write_summary()
@@ -70,6 +84,27 @@ class SyncEngine:
         if self.guard_triggered and self.config.deletion_guard.fail_workflow:
             return 1
         return 0
+
+    def _classify_missing_source(self, record: MirrorRecord) -> str:
+        """读取缺席 Star 列表的历史源仓库，并返回生命周期状态。"""
+        get_repository = getattr(self.client, "get_repository", None)
+        if get_repository is None:
+            # 兼容没有新查询方法的测试替身，旧行为只能安全地归类为取消 Star。
+            return "unstarred"
+        try:
+            get_repository(record.source_full_name)
+        except GitHubAPIError as error:
+            if error.status == 404:
+                return "source_deleted"
+            record.status = "source_check_error"
+            record.last_error = str(error)[:500]
+            self.failures += 1
+            self.results.append(
+                SyncResult(record.source_full_name, record.mirror_full_name, "source_check_error", record.last_error)
+            )
+            self._log(f"::error::{record.source_full_name}: {record.last_error}")
+            return "source_check_error"
+        return "unstarred"
 
     @staticmethod
     def _deduplicate_starred(starred: list[tuple[Repository, str | None]]) -> list[tuple[Repository, str | None]]:
@@ -129,7 +164,7 @@ class SyncEngine:
                     raise RuntimeError("mirror name was not resolved")
                 mirror = self.client.create_repository(
                     decision.name,
-                    f"Git mirror of {source.full_name}",
+                    mirror_description(source.full_name),
                     private=self.config.repository.visibility == "private",
                 )
                 owned.append(mirror)

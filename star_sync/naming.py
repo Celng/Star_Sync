@@ -1,4 +1,4 @@
-"""Mirror repository naming and collision decisions."""
+"""镜像仓库命名、归属识别与冲突决策。"""
 
 from __future__ import annotations
 
@@ -7,9 +7,12 @@ from dataclasses import dataclass
 from .models import MirrorRecord, Repository
 
 
+MIRROR_PREFIX = "MIRROR_"
+
+
 @dataclass(frozen=True)
 class NamingDecision:
-    """Describe whether an existing mirror can be reused or a name can be created."""
+    """描述已有镜像是否可复用，或新镜像应使用的名称。"""
 
     mirror: Repository | None
     name: str | None
@@ -17,11 +20,29 @@ class NamingDecision:
     conflict: str | None = None
 
 
-def _mirror_name(prefix: str) -> str:
-    """Build a GitHub repository name within 100 characters while preserving `_mirror`."""
-    suffix = "_mirror"
-    available_prefix_length = 100 - len(suffix)
-    return f"{prefix[:available_prefix_length]}{suffix}"
+def mirror_name(source_name: str) -> str:
+    """将源仓库名转换为不超过 GitHub 限制的 MIRROR_ 前缀名称。"""
+    # GitHub 仓库名最多 100 个字符，截断源名称时必须保留完整的管理前缀。
+    available_source_length = 100 - len(MIRROR_PREFIX)
+    return f"{MIRROR_PREFIX}{source_name[:available_source_length]}"
+
+
+def mirror_description(source_full_name: str) -> str:
+    """返回用于确认目标仓库属于本同步器的稳定描述标记。"""
+    return f"Git mirror of {source_full_name}"
+
+
+def legacy_mirror_description(source_full_name: str) -> str:
+    """返回旧版描述，以便迁移已有合法镜像而不放宽归属校验。"""
+    return f"Private Git mirror of {source_full_name}"
+
+
+def _managed_for_source(repository: Repository, source: Repository) -> bool:
+    """判断目标仓库描述是否精确声明它镜像当前源仓库。"""
+    return repository.description in {
+        mirror_description(source.full_name),
+        legacy_mirror_description(source.full_name),
+    }
 
 
 def choose_mirror(
@@ -29,48 +50,37 @@ def choose_mirror(
     owned_repositories: list[Repository],
     records: dict[int, MirrorRecord],
 ) -> NamingDecision:
-    """Resolve an existing tool mirror or a safe new name for one source repository."""
+    """解析一个源仓库的安全目标，禁止把普通自有仓库当作镜像写入。"""
     by_id = {repository.repository_id: repository for repository in owned_repositories}
     record = records.get(source.repository_id)
+
+    # 索引中的仓库 ID 是历史绑定的唯一身份，先验证目标描述，阻止旧索引误指向导入仓库。
     if record and record.mirror_repository_id in by_id:
         mirror = by_id[record.mirror_repository_id]
-        if record.mirror_full_name and mirror.full_name != record.mirror_full_name:
-            return NamingDecision(None, None, None, "indexed mirror full name does not match GitHub")
-        return NamingDecision(mirror, None, record.name_strategy, None)
+        if not _managed_for_source(mirror, source):
+            return NamingDecision(None, None, None, "indexed repository is unmanaged for this source")
+        return NamingDecision(mirror, None, record.name_strategy or "prefix", None)
 
-    # A previous run can create the GitHub repository before its control-index commit is saved.
-    # Matching the creation description lets the next run reuse that repository instead of creating a second mirror.
-    mirror_description = f"Private Git mirror of {source.full_name}"
+    # 索引提交可能晚于 GitHub 仓库创建，按精确描述恢复本次运行刚创建的镜像。
+    expected_descriptions = {
+        mirror_description(source.full_name),
+        legacy_mirror_description(source.full_name),
+    }
     described_mirrors = [
         repository
         for repository in owned_repositories
-        if repository.description == mirror_description
+        if repository.description in expected_descriptions
     ]
     if described_mirrors:
         mirror = sorted(described_mirrors, key=lambda repository: repository.repository_id)[0]
-        return NamingDecision(mirror, None, record.name_strategy if record else "discovered", None)
+        return NamingDecision(mirror, None, record.name_strategy if record else "prefix", None)
 
-    reserved_by_other_record = {
-        record.mirror_repository_id
-        for repository_id, record in records.items()
-        if repository_id != source.repository_id and record.mirror_repository_id is not None
-    }
+    desired_name = mirror_name(source.name)
     by_name = {repository.name.casefold(): repository for repository in owned_repositories}
-    plain_name = _mirror_name(source.name)
-    if record and record.mirror_full_name:
-        recorded_name = record.mirror_full_name.rsplit("/", 1)[-1]
-        recorded_mirror = by_name.get(recorded_name.casefold())
-        if recorded_mirror:
-            return NamingDecision(recorded_mirror, None, record.name_strategy, None)
-        return NamingDecision(None, recorded_name, record.name_strategy, None)
-    if plain_name.casefold() not in by_name and record and record.mirror_repository_id is None and not record.mirror_full_name:
-        return NamingDecision(None, plain_name, "plain", None)
-    if plain_name.casefold() in by_name:
-        existing = by_name[plain_name.casefold()]
-        if existing.repository_id not in reserved_by_other_record and record and record.mirror_repository_id == existing.repository_id:
-            return NamingDecision(existing, None, record.name_strategy, None)
+    occupied = by_name.get(desired_name.casefold())
+    if occupied is not None:
+        # 任何非当前绑定的同名仓库都必须停在冲突状态，不能通过作者名前缀或其他名称继续写入它。
+        return NamingDecision(None, None, None, "mirror name is occupied by another repository")
 
-    owner_prefix_name = _mirror_name(f"{source.owner}_{source.name}")
-    if owner_prefix_name.casefold() not in by_name:
-        return NamingDecision(None, owner_prefix_name, "owner_prefixed", None)
-    return NamingDecision(None, None, None, "both mirror names are already occupied")
+    # 目标不存在时只返回统一命名规则，创建动作由同步引擎执行。
+    return NamingDecision(None, desired_name, "prefix", None)

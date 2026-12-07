@@ -185,6 +185,14 @@ class GitHubClient:
             page += 1
         return results
 
+    def get_repository(self, full_name: str) -> Repository:
+        """按完整名称读取一个源仓库，用于区分取消 Star 与源仓库已删除。"""
+        # 该请求只读取仓库元数据，404 由调用方解释为源仓库已经不存在。
+        owner, name = full_name.split("/", 1)
+        path = f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(name)}"
+        _, _, payload = self._request("GET", path)
+        return Repository.from_api(payload)
+
     def list_owned_repositories(self) -> list[Repository]:
         """Read all repositories owned by the authenticated account."""
         results: list[Repository] = []
