@@ -73,6 +73,8 @@ class GitHubClient:
         path: str,
         payload: dict[str, Any] | None = None,
         accept: str = "application/vnd.github+json",
+        *,
+        retry: bool = True,
     ) -> tuple[int, dict[str, str], Any]:
         """Send an API request with bounded retries for rate limits and server errors."""
         body = json.dumps(payload).encode("utf-8") if payload is not None else None
@@ -89,18 +91,18 @@ class GitHubClient:
         # failures return immediately so a bad configuration does not create repeated calls.
         for attempt in range(self.max_retries + 1):
             status, response_headers, response_body = self._request_function(method, path, body, headers)
-            if status < 400:
+            if 200 <= status < 300:
                 if status == 204 or not response_body:
                     return status, response_headers, None
                 try:
                     return status, response_headers, json.loads(response_body.decode("utf-8-sig"))
-                except json.JSONDecodeError as error:
+                except (UnicodeDecodeError, json.JSONDecodeError) as error:
                     raise GitHubAPIError(status, "invalid JSON response", path) from error
 
             message = self._safe_error_message(response_body)
             secondary_limit = self._is_secondary_rate_limit(status, message)
             retryable = status in {429, 500, 502, 503, 504} or secondary_limit
-            if retryable and attempt < self.max_retries:
+            if retry and retryable and attempt < self.max_retries:
                 delay = self._retry_delay(response_headers, attempt, secondary_limit)
                 self._sleep(delay)
                 continue
@@ -142,6 +144,8 @@ class GitHubClient:
         try:
             payload = json.loads(response_body.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError):
+            return "request failed"
+        if not isinstance(payload, dict):
             return "request failed"
         message = str(payload.get("message") or "request failed")
         return message[:240]
@@ -190,8 +194,8 @@ class GitHubClient:
         # 该请求只读取仓库元数据，404 由调用方解释为源仓库已经不存在。
         owner, name = full_name.split("/", 1)
         path = f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(name)}"
-        _, _, payload = self._request("GET", path)
-        return Repository.from_api(payload)
+        status, _, payload = self._request("GET", path)
+        return self._parse_repository(status, path, payload)
 
     def list_owned_repositories(self) -> list[Repository]:
         """Read all repositories owned by the authenticated account."""
@@ -218,6 +222,7 @@ class GitHubClient:
             "PATCH",
             f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(name)}",
             {"default_branch": branch},
+            retry=False,
         )
 
     @staticmethod
@@ -404,10 +409,37 @@ class GitHubClient:
         """Create a private mirror through the compatibility API used by older callers."""
         return self.create_repository(name, description, private=True)
 
+    @staticmethod
+    def _parse_repository(status: int, path: str, payload: Any) -> Repository:
+        """仓库响应缺少必要字段时按 API 错误处理，不中断其他源的同步。"""
+        try:
+            return Repository.from_api(payload)
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise GitHubAPIError(status, "invalid repository response", path) from error
+
+    def _patch_repository(self, repository: Repository, changes: dict[str, Any]) -> Repository:
+        """不重试结果不确定的名称路径写入；由下一轮按仓库 ID 重新发现状态。"""
+        path = self._repo_path(repository)
+        status, _, payload = self._request("PATCH", path, changes, retry=False)
+        return self._parse_repository(status, path, payload)
+
+    def rename_repository(self, repository: Repository, name: str) -> Repository:
+        """保留 GitHub 仓库 ID，将已验证的镜像改为指定名称。"""
+        return self._patch_repository(repository, {"name": name})
+
+    def archive_repository(self, repository: Repository) -> Repository:
+        """归档仓库令其只读，不修改或删除历史。"""
+        return self._patch_repository(repository, {"archived": True})
+
+    def set_repository_description(self, repository: Repository, description: str) -> Repository:
+        """在改名前把已验证的 Git 快照凭据保存在候选库的描述中。"""
+        return self._patch_repository(repository, {"description": description})
+
     def set_actions_enabled(self, repository: Repository, enabled: bool) -> None:
         """Enable or disable GitHub Actions for one mirror repository before push."""
         self._request(
             "PUT",
             self._repo_path(repository, "/actions/permissions"),
             {"enabled": enabled},
+            retry=False,
         )

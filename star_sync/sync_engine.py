@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+# os 读取 GitHub Actions 步骤输出和摘要的文件路径。
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -10,8 +12,10 @@ from typing import Callable
 from .github import GitHubClient, GitHubAPIError
 from .index import IndexStore
 from .models import MirrorRecord, Repository, SyncConfig, SyncResult
-from .naming import choose_mirror, mirror_description
+from .naming import choose_mirror, foreign_mirror_binding, mirror_description
 from .platform_sync import PlatformSynchronizer
+# 换代协调器封装可续跑的远端改名、归档和来源校验。
+from .rollover import MirrorRollover
 
 
 class SyncEngine:
@@ -32,6 +36,7 @@ class SyncEngine:
         self.index_store = index_store
         self.config = config
         self.platform = PlatformSynchronizer(client, git_mirror)
+        self.rollover = MirrorRollover(client, git_mirror, config)
         self.now = now_function or self._utc_now
         self.output = output or sys.stdout
         self.results: list[SyncResult] = []
@@ -78,6 +83,10 @@ class SyncEngine:
             )
 
         self.index_store.save(records)
+        # 必须在原子保存完成后才设置步骤输出；同步错误的退出码与索引是否可提交相互独立。
+        if output_path := os.environ.get("GITHUB_OUTPUT"):
+            with open(output_path, "a", encoding="utf-8") as step_output:
+                step_output.write("index_saved=true\n")
         self._write_summary()
         if self.failures:
             return 1
@@ -151,57 +160,68 @@ class SyncEngine:
         started = time.monotonic()
         self._log(f"sync-start: {source.full_name}")
         try:
-            decision = choose_mirror(source, owned, records)
-            if decision.conflict:
-                record.status = "name_conflict"
-                record.last_error = decision.conflict
-                self.failures += 1
-                self.results.append(SyncResult(source.full_name, record.mirror_full_name, "name_conflict", decision.conflict))
-                return
-            mirror = decision.mirror
-            if mirror is None:
-                if decision.name is None:
-                    raise RuntimeError("mirror name was not resolved")
-                mirror = self.client.create_repository(
-                    decision.name,
-                    mirror_description(source.full_name),
-                    private=self.config.repository.visibility == "private",
-                )
-                owned.append(mirror)
-                record.mirror_repository_id = mirror.repository_id
-                record.mirror_full_name = mirror.full_name
-                record.name_strategy = decision.strategy or "plain"
-            else:
-                record.mirror_repository_id = mirror.repository_id
-                record.mirror_full_name = mirror.full_name
-                record.name_strategy = decision.strategy or record.name_strategy
-
-            existing = record.last_synced_at is not None
-            status, report, refs, head = self.git_mirror.sync(
-                source,
-                mirror,
-                existing=existing,
-                guard=self.config.deletion_guard,
-                git_config=self.config.git,
-                before_push=(
-                    None
-                    if not self.config.actions.disabled
-                    else lambda: self.client.set_actions_enabled(mirror, enabled=False)
-                ),
-            )
-            if status == "deletion_guarded":
+            # 先拒绝历史绑定冲突，再判断是否需要续跑改名或执行普通同步。
+            foreign = foreign_mirror_binding(source, owned, records)
+            pending = None if foreign else self.rollover.find_pending(source, owned, record.mirror_repository_id)
+            if pending is not None:
                 self.guard_triggered = True
-                warning = (
-                    f"{source.full_name} -> {mirror.full_name}: deletion guard blocked update, "
-                    f"deleted={report.deleted_files}, old_files={report.old_files}, "
-                    f"ratio={report.deleted_ratio:.2%}, refs={','.join(report.affected_refs)}"
-                )
-                record.status = "deletion_guarded"
-                record.last_warning = warning
-                self.results.append(SyncResult(source.full_name, mirror.full_name, status, warning, warning))
-                self._warn(warning)
-                return
+                mirror, refs, head = self.rollover.complete(source, pending, owned)
+                status = "rolled_over"
+                self._warn(f"{source.full_name}: completed pending mirror rollover to {mirror.full_name}")
+            else:
+                decision = choose_mirror(source, owned, records)
+                if conflict := foreign or decision.conflict:
+                    record.status = "name_conflict"
+                    record.last_error = conflict
+                    self.failures += 1
+                    self.results.append(SyncResult(source.full_name, record.mirror_full_name, "name_conflict", conflict))
+                    self._log(f"::error::{source.full_name}: {conflict}")
+                    return
+                mirror = decision.mirror
+                if mirror is None:
+                    # 源和快照均可用才创建普通镜像，避免在源删除或不可访问时留下空仓。
+                    if decision.name is None:
+                        raise RuntimeError("mirror name was not resolved")
+                    source = self.rollover.require_source(source)
+                    mirror, refs, head = self.git_mirror.seed(
+                        source, self.config.git,
+                        lambda: self._create_mirror(source, decision.name, owned, record),
+                        before_push=lambda target: self._prepare_push(source, target),
+                    )
+                    status = "created"
+                else:
+                    self._bind_mirror(record, mirror, decision.strategy)
+                    status, report, refs, head = self.git_mirror.sync(
+                        source, mirror, existing=True, guard=self.config.deletion_guard,
+                        git_config=self.config.git,
+                        before_push=lambda: self._prepare_push(source, mirror),
+                    )
+                    if status == "deletion_guarded":
+                        self.guard_triggered = True
+                        warning = (
+                            f"{source.full_name} -> {mirror.full_name}: deletion guard blocked old mirror update, "
+                            f"deleted={report.deleted_files}, old_files={report.old_files}, "
+                            f"ratio={report.deleted_ratio:.2%}, refs={','.join(report.affected_refs)}, "
+                            f"removed_refs={','.join(report.deleted_refs)}"
+                        )
+                        record.last_warning = warning
+                        self._warn(warning)
+                        # 新库不再进入原镜像保护分支，单轮不会递归创建下一代。
+                        mirror, refs, head = self.rollover.complete(source, mirror, owned, refs)
+                        status = "rolled_over"
 
+            self._bind_mirror(record, mirror)
+            # 归档链可从已验证的远端 ID 恢复；保留索引中旧的归档记录，即使后来不可读。
+            for archived in self.rollover.archived_chain(source, mirror, owned):
+                if not any(item.get("repository_id") == archived["repository_id"] for item in record.archived_mirrors):
+                    record.archived_mirrors.append(archived)
+            record.last_synced_at = timestamp
+            record.last_source_refs = refs
+            record.last_source_head = head
+            if status != "rolled_over":
+                record.last_warning = None
+
+            mirror = self.rollover.require_writable(mirror, self.rollover.require_source(source))
             platform = self.config.platform
             features = {}
             if platform.pull_requests.enabled or platform.issues.enabled:
@@ -211,13 +231,9 @@ class SyncEngine:
             if features:
                 self.client.update_repository_features(mirror, **features)
             platform_report = self.platform.sync(source, mirror, record, platform, refs)
-            if f"refs/heads/{source.default_branch}" in refs:
+            if status != "rolled_over" and f"refs/heads/{source.default_branch}" in refs:
                 self.client.update_default_branch(mirror, source.default_branch)
             record.status = "starred"
-            record.last_synced_at = timestamp
-            record.last_source_refs = refs
-            record.last_source_head = head
-            record.last_warning = None
             self.results.append(
                 SyncResult(
                     source.full_name,
@@ -235,6 +251,41 @@ class SyncEngine:
             self._log(f"::error::{source.full_name}: {record.last_error}")
             self._log(f"sync-failed: {source.full_name} ({time.monotonic() - started:.1f}s)")
 
+    @staticmethod
+    def _bind_mirror(record: MirrorRecord, mirror: Repository, strategy: str | None = None) -> None:
+        """绑定活动仓库，换 ID 后绝不复用旧库特有的 Issue、PR 和 Release 等映射。"""
+        if record.mirror_repository_id != mirror.repository_id:
+            record.platform_objects = {}
+            record.last_synced_at = None
+            record.last_source_refs = {}
+            record.last_source_head = None
+        record.mirror_repository_id = mirror.repository_id
+        record.mirror_full_name = mirror.full_name
+        if strategy is not None:
+            record.name_strategy = strategy
+
+    def _prepare_push(self, source: Repository, mirror: Repository) -> None:
+        """每次 Git 写入前确认源与目标 ID，并按配置关闭目标 Actions。"""
+        fresh_source = self.rollover.require_source(source)
+        target = self.rollover.require_writable(mirror, fresh_source)
+        if self.config.actions.disabled:
+            self.client.set_actions_enabled(target, enabled=False)
+
+    def _create_mirror(
+        self, source: Repository, name: str, owned: list[Repository], record: MirrorRecord,
+    ) -> Repository:
+        """源快照抓取后复核元数据，再分配普通镜像并登记身份。"""
+        source = self.rollover.require_source(source)
+        private = source.private or self.config.repository.visibility == "private"
+        description = mirror_description(source.full_name)
+        mirror = self.client.create_repository(name, description, private=private)
+        if (mirror.name.casefold() != name.casefold() or mirror.description != description
+                or mirror.archived or (private and not mirror.private)):
+            raise RuntimeError("GitHub did not confirm the requested mirror identity or visibility")
+        owned.append(mirror)
+        self._bind_mirror(record, mirror, "prefix")
+        return mirror
+
     def _warn(self, message: str) -> None:
         """Emit a GitHub Actions warning annotation and ordinary log line."""
         safe_message = message.replace("\n", " ")
@@ -246,7 +297,7 @@ class SyncEngine:
 
     def _write_summary(self) -> None:
         """Write a compact run summary when GitHub exposes the summary file path."""
-        summary_path = __import__("os").environ.get("GITHUB_STEP_SUMMARY")
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         lines = ["## GitHub Star mirror sync", "", "| Source | Mirror | Status | Message |", "|---|---|---|---|"]
         for result in self.results:
             message = result.message.replace("|", "\\|").replace("\n", " ")

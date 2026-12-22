@@ -56,7 +56,7 @@ class GitMirror:
         # Keep a very low abort threshold and let the command timeout handle a genuinely stalled transfer.
         environment["GIT_HTTP_LOW_SPEED_LIMIT"] = "1"
         environment["GIT_HTTP_LOW_SPEED_TIME"] = "600"
-        environment["GIT_CONFIG_COUNT"] = "4"
+        environment["GIT_CONFIG_COUNT"] = "5"
         environment["GIT_CONFIG_KEY_0"] = "credential.helper"
         environment[
             "GIT_CONFIG_VALUE_0"
@@ -67,6 +67,9 @@ class GitMirror:
         environment["GIT_CONFIG_VALUE_2"] = "600"
         environment["GIT_CONFIG_KEY_3"] = "http.version"
         environment["GIT_CONFIG_VALUE_3"] = "HTTP/1.1"
+        # 临时裸仓不需要后台维护；避免 fetch 返回后维护进程继续写 pack。
+        environment["GIT_CONFIG_KEY_4"] = "maintenance.auto"
+        environment["GIT_CONFIG_VALUE_4"] = "false"
         return environment
 
     def _command(self, args: list[str], cwd: Path | None = None) -> str:
@@ -121,7 +124,12 @@ class GitMirror:
             self.clone_mirror(repository, destination)
             return
         self._command(["init", "--bare", str(destination)])
+        # 显式列表可能含有已从上游删除的分支或标签；先读取实际引用，
+        # 再抓取仍可用的部分。若没有可用分支，由调用方保留当前镜像并拒绝推送。
+        advertised = self._remote_refs(repository) if isinstance(config.branches, tuple) or isinstance(config.tags, tuple) else None
         branches = self._source_branches(repository, config)
+        if advertised is not None and isinstance(config.branches, tuple):
+            branches = [branch for branch in branches if f"refs/heads/{branch}" in advertised]
         depth = config.depth if config.depth != "full" else None
         for branch in branches:
             refspec = f"+refs/heads/{branch}:refs/heads/{branch}"
@@ -140,10 +148,9 @@ class GitMirror:
             self._command(fetch_args, cwd=destination)
         elif isinstance(config.tags, tuple):
             for tag in config.tags:
-                self._command(
-                    ["fetch", self._remote_url(repository), f"+refs/tags/{tag}:refs/tags/{tag}"],
-                    cwd=destination,
-                )
+                ref = f"refs/tags/{tag}"
+                if advertised is not None and ref in advertised:
+                    self._command(["fetch", "--no-tags", self._remote_url(repository), f"+{ref}:{ref}"], cwd=destination)
 
     def push_mirror(
         self,
@@ -151,18 +158,38 @@ class GitMirror:
         mirror: Repository,
         source: Repository | None = None,
         git_config: GitConfig | None = None,
+        *,
+        refspecs: list[str] | None = None,
+        expected_target: dict[str, str] | None = None,
+        before_push: Callable[[], None] | None = None,
     ) -> None:
-        """Push every source ref and recover shallow-pack object failures before retrying."""
-        push_args = ["push", "--mirror", "--no-thin", self._remote_url(mirror)]
+        """以已比较的目标对象 ID 为租约；每次真实推送前都复核身份。"""
+        if refspecs is None:
+            push_args = ["push", "--mirror", "--no-thin", self._remote_url(mirror)]
+        else:
+            if not refspecs:
+                raise RuntimeError("no refs selected for push")
+            push_args = ["push", "--atomic", "--no-thin"]
+            # 租约的空期望值代表引用必须不存在；不用 `+`，避免覆盖租约。
+            if expected_target is not None:
+                destinations = [spec.rsplit(":", 1)[1] for spec in refspecs]
+                push_args.extend(f"--force-with-lease={ref}:{expected_target.get(ref, '')}" for ref in destinations)
+                refspecs = [spec.removeprefix("+") for spec in refspecs]
+                push_args[:0] = ["-c", "http.followRedirects=false"]
+            push_args.extend([self._remote_url(mirror), *refspecs])
         try:
-            self._push_with_transport_retries(push_args, source_directory)
+            self._push_with_transport_retries(push_args, source_directory, before_push)
         except GitCommandError as first_error:
             # A shallow source can contain a tip commit whose parents are absent locally.
             # GitHub may reject that pack with an expected-object/index-pack error.
             if source is not None and self._is_missing_object_failure(first_error):
-                self._complete_shallow_source(source_directory, source, git_config)
-                self._push_with_transport_retries(push_args, source_directory)
+                selected = [spec.rsplit(":", 1)[1] for spec in refspecs if not spec.startswith(":")] if refspecs else None
+                self._complete_shallow_source(source_directory, source, git_config, selected)
+                self._push_with_transport_retries(push_args, source_directory, before_push)
                 return
+            # 目标租约冲突等非传输错误必须重做比较，不能用新目标状态掩盖旧判断。
+            if expected_target is not None:
+                raise
 
             self._command(
                 [
@@ -176,14 +203,18 @@ class GitMirror:
             )
             self._remove_refs(source_directory, "refs/remotes/target/")
             try:
-                self._push_with_transport_retries(push_args, source_directory)
+                self._push_with_transport_retries(push_args, source_directory, before_push)
             except GitCommandError:
                 raise first_error
 
-    def _push_with_transport_retries(self, push_args: list[str], source_directory: Path) -> None:
-        """Retry transient low-speed HTTP failures before returning a push error."""
+    def _push_with_transport_retries(
+        self, push_args: list[str], source_directory: Path, before_push: Callable[[], None] | None,
+    ) -> None:
+        """仅重试瞬态 Git 传输错误；重试前重新执行目标校验。"""
         attempts = 3
         for attempt in range(attempts):
+            if before_push is not None:
+                before_push()
             try:
                 self._command(push_args, cwd=source_directory)
                 return
@@ -222,27 +253,26 @@ class GitMirror:
         source_directory: Path,
         source: Repository,
         git_config: GitConfig | None,
+        selected: list[str] | None,
     ) -> None:
-        """Complete selected shallow refs so GitHub receives every parent object it needs."""
+        """补全实际选中的浅仓引用，不再次请求已从源删除的分支或标签。"""
         shallow_state = self._command(["rev-parse", "--is-shallow-repository"], cwd=source_directory).strip()
         if shallow_state != "true":
             raise RuntimeError("remote rejected a complete Git repository with a missing-object error")
 
-        if git_config is None:
-            branches = [source.default_branch]
-            tag_refspecs: list[str] = []
+        if selected is not None:
+            refspecs = [f"+{ref}:{ref}" for ref in selected]
+        elif git_config is None:
+            ref = f"refs/heads/{source.default_branch}"
+            refspecs = [f"+{ref}:{ref}"]
         else:
-            branches = self._source_branches(source, git_config)
+            refspecs = [f"+refs/heads/{branch}:refs/heads/{branch}" for branch in self._source_branches(source, git_config)]
             if git_config.tags == "all":
-                tag_refspecs = ["+refs/tags/*:refs/tags/*"]
+                refspecs.append("+refs/tags/*:refs/tags/*")
             elif isinstance(git_config.tags, tuple):
-                tag_refspecs = [f"+refs/tags/{tag}:refs/tags/{tag}" for tag in git_config.tags]
-            else:
-                tag_refspecs = []
-
-        refspecs = [f"+refs/heads/{branch}:refs/heads/{branch}" for branch in branches]
+                refspecs.extend(f"+refs/tags/{tag}:refs/tags/{tag}" for tag in git_config.tags)
         self._command(
-            ["fetch", "--unshallow", "--no-tags", self._remote_url(source), *refspecs, *tag_refspecs],
+            ["fetch", "--unshallow", "--no-tags", self._remote_url(source), *refspecs],
             cwd=source_directory,
         )
 
@@ -339,6 +369,113 @@ class GitMirror:
             if ref_name:
                 self._command(["update-ref", "-d", ref_name], cwd=directory)
 
+    @staticmethod
+    def _writable_ref(ref: str) -> bool:
+        """完整镜像也不推送 GitHub 保留的 PR 引用或内部比较引用。"""
+        return ref.startswith("refs/") and not ref.startswith(("refs/pull/", "refs/remotes/target/"))
+
+    def _published_refs(self, directory: Path) -> dict[str, str]:
+        """从本地已抓取的范围中读取可发布引用，包括完整模式下的自定义引用。"""
+        output = self._command(["for-each-ref", "--format=%(refname) %(objectname)"], cwd=directory)
+        return {ref: oid for ref, oid in (line.split(" ", 1) for line in output.splitlines() if line)
+                if self._writable_ref(ref)}
+
+    def _remote_refs(self, repository: Repository) -> dict[str, str]:
+        """查询全部可写引用，不读取伪 HEAD 或解引用标签。"""
+        output = self._command(["ls-remote", "--refs", self._remote_url(repository)])
+        # Git 的每行格式是对象 ID、制表符、引用；顺序反转用于按引用查询。
+        return {ref: oid for oid, ref in (line.split("\t", 1) for line in output.splitlines() if line)
+                if self._writable_ref(ref)}
+
+    @staticmethod
+    def _head_refs(refs: dict[str, str]) -> dict[str, str]:
+        """只把当前分支引用交给平台对象同步和控制索引。"""
+        return {ref: oid for ref, oid in refs.items() if ref.startswith("refs/heads/")}
+
+    @staticmethod
+    def _in_scope(ref: str, config: GitConfig | None, default_branch: str) -> bool:
+        """判断目标引用是否由当前分支或标签选择策略管理。"""
+        if config is None:
+            return True
+        if ref.startswith("refs/heads/"):
+            name = ref.removeprefix("refs/heads/")
+            if config.branches == "default":
+                return name == default_branch
+            if isinstance(config.branches, tuple):
+                return name in config.branches
+            return config.branches == "all" or name == config.branches
+        if not ref.startswith("refs/tags/"):
+            return config.mode == "full_mirror" and config.branches == "all" and config.tags == "all"
+        name = ref.removeprefix("refs/tags/")
+        return config.tags == "all" or isinstance(config.tags, tuple) and name in config.tags
+
+    def _deleted_refs(
+        self, source: Repository, mirror: Repository, config: GitConfig | None,
+        current: dict[str, str], target: dict[str, str],
+    ) -> tuple[str, ...]:
+        """查证当前范围中缺失的引用在上游确实不存在；未选中不视为删除。"""
+        candidates = {
+            ref for ref in target.keys() - current.keys()
+            if self._in_scope(ref, config, source.default_branch)
+            or (config is not None and config.branches == "default" and ref == f"refs/heads/{mirror.default_branch}")
+        }
+        if not candidates:
+            return ()
+        upstream = self._remote_refs(source)
+        return tuple(sorted(candidates - upstream.keys()))
+
+    @staticmethod
+    def _push_specs(refs: dict[str, str], deleted: tuple[str, ...] = ()) -> list[str]:
+        """用已比较的对象 ID 固定推送内容，防止补全浅仓时意外推进被检查的引用。"""
+        return [f"+{oid}:{ref}" for ref, oid in sorted(refs.items())] + [f":{ref}" for ref in deleted]
+
+    def seed(
+        self, source: Repository, git_config: GitConfig, open_target: Callable[[], Repository],
+        expected_refs: dict[str, str] | None = None, *, exact: bool = False,
+        before_push: Callable[[Repository], None] | None = None,
+        switch_default: Callable[[Repository, str], None] | None = None,
+        record_snapshot: Callable[[Repository, dict[str, str]], Repository] | None = None,
+    ) -> tuple[Repository, dict[str, str], str | None]:
+        """先取得非空快照再打开目标；仅换代暂存库允许清除快照外的引用。"""
+        with self._temporary_directory(prefix="star-sync-seed-") as temporary_directory:
+            directory = Path(temporary_directory) / "source.git"
+            self._fetch_source(source, directory, git_config)
+            snapshot = self._published_refs(directory)
+            heads = self._head_refs(snapshot)
+            if not heads:
+                raise RuntimeError("source has no readable branches in the selected scope")
+            if expected_refs is not None and expected_refs != heads:
+                raise RuntimeError("source branches changed after the deletion check; retry synchronization")
+            mirror = open_target()
+            target = self._remote_refs(mirror)
+            check_target = (lambda: before_push(mirror)) if before_push is not None else None
+            self.push_mirror(directory, mirror, source, git_config, refspecs=self._push_specs(snapshot),
+                             expected_target=target, before_push=check_target)
+            # 如果暂存库当前的默认分支不在新快照里，先把默认分支指向已推送的分支。
+            stale = tuple(sorted(target.keys() - snapshot.keys())) if exact else ()
+            default_ref = f"refs/heads/{source.default_branch}"
+            if switch_default is not None:
+                chosen = default_ref if default_ref in heads else min(heads)
+                switch_default(mirror, chosen.removeprefix("refs/heads/"))
+            if stale:
+                self.push_mirror(directory, mirror, refspecs=self._push_specs({}, stale),
+                                 expected_target=target, before_push=check_target)
+            actual = self._remote_refs(mirror)
+            if (exact and actual != snapshot) or any(actual.get(ref) != oid for ref, oid in snapshot.items()):
+                raise RuntimeError("mirror refs could not be verified after push")
+            if record_snapshot is not None:
+                mirror = record_snapshot(mirror, snapshot)
+            return mirror, heads, heads.get(default_ref)
+
+    def verify_ready(self, source: Repository, mirror: Repository) -> tuple[dict[str, str], str | None]:
+        """校验源仍可读，返回接管库的全部可写引用供比对暂存凭据。"""
+        if not self._head_refs(self._remote_refs(source)):
+            raise RuntimeError("source has no readable branches; cannot finish mirror rollover")
+        refs = self._remote_refs(mirror)
+        if not self._head_refs(refs):
+            raise RuntimeError("promoted mirror has no readable branches")
+        return refs, refs.get(f"refs/heads/{source.default_branch}")
+
     def sync(
         self,
         source: Repository,
@@ -348,37 +485,44 @@ class GitMirror:
         git_config: GitConfig | None = None,
         before_push: Callable[[], None] | None = None,
     ) -> tuple[str, DeletionReport, dict[str, str], str | None]:
-        """Prepare, guard, and push one configured mirror update."""
+        """读取并比较源快照，只推送明确选中的引用；保护命中时不写入旧库。"""
         with self._temporary_directory(prefix="star-sync-") as temporary_directory:
             root = Path(temporary_directory)
             source_directory = root / "source.git"
             target_directory = root / "target.git"
             self._fetch_source(source, source_directory, git_config)
+            snapshot = self._published_refs(source_directory)
+            heads = self._head_refs(snapshot)
+            head = heads.get(f"refs/heads/{source.default_branch}")
+            if (existing or git_config is not None) and not heads:
+                raise RuntimeError("source has no readable branches in the selected scope")
             report = DeletionReport(0, 0, 0.0, ())
+            target_refs: dict[str, str] = {}
             if existing:
                 self.clone_mirror(mirror, target_directory)
+                target_refs = self._published_refs(target_directory)
+                deleted = self._deleted_refs(source, mirror, git_config, snapshot, target_refs)
+                # 将目标分支的提交载入源临时仓供树比较，并在推送前清除比较专用引用。
                 self._command(
-                    [
-                        "fetch",
-                        "--no-tags",
-                        self._remote_url(mirror),
-                        "+refs/heads/*:refs/remotes/target/*",
-                    ],
+                    ["fetch", "--no-tags", self._remote_url(mirror), "+refs/heads/*:refs/remotes/target/*"],
                     cwd=source_directory,
                 )
-                report = self.deletion_report(source_directory, target_directory)
+                compared = self.deletion_report(source_directory, target_directory)
                 self._remove_refs(source_directory, "refs/remotes/target/")
+                report = DeletionReport(compared.deleted_files, compared.old_files, compared.deleted_ratio,
+                                        compared.affected_refs, deleted)
                 if guard.enabled and (
-                    report.deleted_files >= guard.max_deleted_files
+                    deleted or report.deleted_files >= guard.max_deleted_files
                     or report.deleted_ratio >= guard.max_deleted_ratio
                 ):
-                    refs, head = self.ref_summary(source_directory, source.default_branch)
-                    return "deletion_guarded", report, refs, head
-            if before_push is not None:
-                before_push()
-            self.push_mirror(source_directory, mirror, source, git_config)
-            refs, head = self.ref_summary(source_directory, source.default_branch)
-            return "updated", report, refs, head
+                    return "deletion_guarded", report, heads, head
+            # GitHub 不允许删除当前默认分支。先推新分支，由引擎切换默认分支，后续再按范围清理。
+            deletions = tuple(ref for ref in report.deleted_refs if ref != f"refs/heads/{mirror.default_branch}")
+            # 不带配置且首次推送时保留原有内部接口；实际控制仓总传入 GitConfig。
+            refspecs = self._push_specs(snapshot, deletions) if existing or git_config is not None else None
+            self.push_mirror(source_directory, mirror, source, git_config, refspecs=refspecs,
+                             expected_target=target_refs, before_push=before_push)
+            return "updated", report, heads, head
 
     def sync_wiki(self, source: Repository, mirror: Repository, existing: bool, time_filter: TimeFilter) -> str:
         """Copy the dedicated Wiki Git repository while retaining selected revision history."""
@@ -400,5 +544,7 @@ class GitMirror:
                     return "skipped"
             if existing:
                 self.clone_mirror(mirror, target_directory)
-            self.push_mirror(source_directory, mirror, source, git_config)
+            # Wiki 只更新已选择的分支和标签，不删除目标未选中的引用。
+            snapshot = self._published_refs(source_directory)
+            self.push_mirror(source_directory, mirror, source, wiki_config, refspecs=self._push_specs(snapshot))
             return "updated"

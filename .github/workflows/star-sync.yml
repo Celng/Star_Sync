@@ -90,6 +90,8 @@ concurrency:
 
 jobs:
   sync:
+    # 这项任务会写镜像和 main 索引；从其他分支手动派发时不得执行远端写入。
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -115,6 +117,8 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Synchronize mirrors
+        # 只有脚本完成索引写入后才输出保存标记，单仓库失败仍会标红。
+        id: synchronize
         run: python sync.py
         env:
           STAR_SYNC_TOKEN: ${{ secrets.STAR_SYNC_TOKEN }}
@@ -135,6 +139,8 @@ jobs:
           SYNC_TIME_TO: ${{ inputs.time_to }}
 
       - name: Commit control index
+        # 仅回写已保存的结果，不吞掉同步步骤本身的失败，也不在取消后回写。
+        if: ${{ !cancelled() && steps.synchronize.outputs.index_saved == 'true' }}
         run: |
           if git diff --quiet -- .star-sync/index.json; then
             echo "No control-index changes"

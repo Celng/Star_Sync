@@ -160,6 +160,8 @@ class Repository:
     default_branch: str
     private: bool
     description: str = ""
+    # 归档库只读，目标解析阶段须显式排除；上游归档状态不等同于不可读。
+    archived: bool = False
 
     @classmethod
     def from_api(cls, payload: dict[str, Any]) -> "Repository":
@@ -175,6 +177,7 @@ class Repository:
             default_branch=str(payload.get("default_branch") or "main"),
             private=bool(payload.get("private", False)),
             description=str(payload.get("description") or ""),
+            archived=bool(payload.get("archived", False)),
         )
 
 
@@ -198,6 +201,8 @@ class MirrorRecord:
     last_warning: str | None = None
     last_error: str | None = None
     platform_objects: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # 列表仅保存历史镜像的仓库 ID 和完整路径，当前绑定仍由 mirror_repository_id 管理。
+    archived_mirrors: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "MirrorRecord":
@@ -223,6 +228,7 @@ class MirrorRecord:
             last_warning=payload.get("last_warning"),
             last_error=payload.get("last_error"),
             platform_objects=dict(payload.get("platform_objects") or {}),
+            archived_mirrors=list(payload.get("archived_mirrors") or []),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -244,6 +250,7 @@ class MirrorRecord:
             "last_warning": self.last_warning,
             "last_error": self.last_error,
             "platform_objects": self.platform_objects,
+            **({"archived_mirrors": self.archived_mirrors} if self.archived_mirrors else {}),
         }
 
 
@@ -255,11 +262,13 @@ class DeletionReport:
     old_files: int
     deleted_ratio: float
     affected_refs: tuple[str, ...]
+    # 不再由上游提供的受管分支或标签；引用的整条删除独立于文件数量阈值。
+    deleted_refs: tuple[str, ...] = ()
 
     @property
     def guarded(self) -> bool:
-        """Return whether this report contains any deletion to evaluate."""
-        return self.deleted_files > 0
+        """判断报告中是否有待保护策略评估的文件或引用删除。"""
+        return self.deleted_files > 0 or bool(self.deleted_refs)
 
 
 @dataclass(frozen=True)
