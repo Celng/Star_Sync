@@ -27,6 +27,20 @@ class GitCommandError(RuntimeError):
 CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 
+def uses_content_snapshots(config: GitConfig | None) -> bool:
+    """只对默认浅快照启用整树替换；明确配置的源历史或标签保留原始 SHA。"""
+    return (config is not None and config.mode == "branch_latest" and config.depth == 1
+            and config.tags == "none" and config.pr_refs == "none")
+
+
+class PublishedHeads(dict[str, str]):
+    """分支到镜像提交的映射；独立携带已验证的源提交，避免混用两种 SHA。"""
+
+    def __init__(self, mirror_refs: dict[str, str], source_refs: dict[str, str]) -> None:
+        super().__init__(mirror_refs)
+        self.source_refs = source_refs
+
+
 class GitMirror:
     """Clone, compare, and push complete Git mirrors using temporary directories."""
 
@@ -56,7 +70,7 @@ class GitMirror:
         # Keep a very low abort threshold and let the command timeout handle a genuinely stalled transfer.
         environment["GIT_HTTP_LOW_SPEED_LIMIT"] = "1"
         environment["GIT_HTTP_LOW_SPEED_TIME"] = "600"
-        environment["GIT_CONFIG_COUNT"] = "5"
+        environment["GIT_CONFIG_COUNT"] = "6"
         environment["GIT_CONFIG_KEY_0"] = "credential.helper"
         environment[
             "GIT_CONFIG_VALUE_0"
@@ -70,6 +84,10 @@ class GitMirror:
         # 临时裸仓不需要后台维护；避免 fetch 返回后维护进程继续写 pack。
         environment["GIT_CONFIG_KEY_4"] = "maintenance.auto"
         environment["GIT_CONFIG_VALUE_4"] = "false"
+        # 只在镜像子进程清空 checkout 为控制仓写入的认证头，避免它盖过 STAR_SYNC_TOKEN。
+        # 控制索引回写不经过此适配器，因此仍能使用 checkout 的凭据。
+        environment["GIT_CONFIG_KEY_5"] = "http.https://github.com/.extraheader"
+        environment["GIT_CONFIG_VALUE_5"] = ""
         return environment
 
     def _command(self, args: list[str], cwd: Path | None = None) -> str:
@@ -291,8 +309,10 @@ class GitMirror:
 
     def deletion_report(self, source_directory: Path, target_directory: Path) -> DeletionReport:
         """Compare changed branch trees and count deleted files while honoring renames."""
-        source_refs = self._branch_refs(source_directory)
-        target_refs = self._branch_refs(target_directory)
+        return self._compare_trees(source_directory, self._branch_refs(source_directory), self._branch_refs(target_directory))
+
+    def _compare_trees(self, source_directory: Path, source_refs: dict[str, str], target_refs: dict[str, str]) -> DeletionReport:
+        """比较裸仓中的两份分支对象，不要求另外检出或克隆目标历史。"""
         deleted_files = 0
         old_files = 0
         affected_refs: list[str] = []
@@ -306,6 +326,9 @@ class GitMirror:
                 ["diff", "--name-status", "-M", "-z", target_object, source_object],
                 cwd=source_directory,
             )
+            # 合成快照与上游可能有不同提交 ID 但完全相同的树；这些分支不参与删除比例分母。
+            if not diff_output:
+                continue
             branch_deleted = self._count_deleted_paths(diff_output)
             branch_old_files = self._file_count(source_directory, target_object)
             if branch_deleted:
@@ -429,6 +452,66 @@ class GitMirror:
         """用已比较的对象 ID 固定推送内容，防止补全浅仓时意外推进被检查的引用。"""
         return [f"+{oid}:{ref}" for ref, oid in sorted(refs.items())] + [f":{ref}" for ref in deleted]
 
+    def _fetch_comparison_tips(
+        self, directory: Path, mirror: Repository, selected: dict[str, str], target: dict[str, str],
+    ) -> dict[str, str]:
+        """浅抓取本轮选中且存在的目标分支，并验证对象仍是此前比较的目标引用。"""
+        common = {ref: target[ref] for ref in selected.keys() & target.keys()}
+        if not common:
+            return common
+        prefix = "refs/remotes/target/"
+        refspecs = [f"+{ref}:{prefix}{ref.removeprefix('refs/heads/')}" for ref in sorted(common)]
+        self._command(["fetch", "--depth", "1", "--no-tags", self._remote_url(mirror), *refspecs], cwd=directory)
+        found = self._command(["for-each-ref", "--format=%(objectname) %(refname)", prefix], cwd=directory)
+        observed = {f"refs/heads/{ref.removeprefix(prefix)}": oid
+                    for oid, ref in (line.split(" ", 1) for line in found.splitlines() if line)}
+        if observed != common:
+            raise RuntimeError("mirror changed while fetching comparison trees")
+        return common
+
+    def _content_commits(
+        self, directory: Path, source_heads: dict[str, str], target_heads: dict[str, str],
+    ) -> PublishedHeads:
+        """用源的完整文件对象替换变化路径，沿已有镜像提交继续，不连入源历史。"""
+        published: dict[str, str] = {}
+        # Git 树包含完整文件对象与模式。直接复用它，无需 checkout、文本补丁或逐文件重写。
+        for ref, source_tip in sorted(source_heads.items()):
+            tree = self._command(["rev-parse", f"{source_tip}^{{tree}}"], cwd=directory).strip()
+            parent = target_heads.get(ref)
+            if parent and tree == self._command(["rev-parse", f"{parent}^{{tree}}"], cwd=directory).strip():
+                published[ref] = parent
+                continue
+            args = ["-c", "user.name=Star Sync", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+                    "-c", "commit.gpgsign=false", "commit-tree", tree, "-m", f"Sync snapshot of {ref} at {source_tip}"]
+            if parent:
+                args.extend(["-p", parent])
+            published[ref] = self._command(args, cwd=directory).strip()
+        return PublishedHeads(published, source_heads)
+
+    def _sync_content(
+        self, directory: Path, source: Repository, mirror: Repository, heads: dict[str, str],
+        target: dict[str, str], guard: DeletionGuardConfig, config: GitConfig, before_push: Callable[[], None] | None,
+    ) -> tuple[str, DeletionReport, dict[str, str], str | None]:
+        """先计算删除报告，再仅发布改变的内容提交或已确认删除的受管引用。"""
+        common = self._fetch_comparison_tips(directory, mirror, heads, target)
+        compared = self._compare_trees(directory, heads, common)
+        deleted = self._deleted_refs(source, mirror, config, heads, target)
+        report = DeletionReport(compared.deleted_files, compared.old_files, compared.deleted_ratio,
+                                compared.affected_refs, deleted)
+        default_ref = f"refs/heads/{source.default_branch}"
+        if guard.enabled and (deleted or report.deleted_files >= guard.max_deleted_files
+                              or report.deleted_ratio >= guard.max_deleted_ratio):
+            return "deletion_guarded", report, heads, heads.get(default_ref)
+        published = self._content_commits(directory, heads, common)
+        updates = {ref: oid for ref, oid in published.items() if target.get(ref) != oid}
+        deletions = tuple(ref for ref in deleted if ref != f"refs/heads/{mirror.default_branch}")
+        specs = self._push_specs(updates, deletions)
+        if not specs:
+            return "unchanged", report, published, published.get(default_ref)
+        # 合成提交不依赖上游父历史；不对快照推送做全量源仓补全重试。
+        self.push_mirror(directory, mirror, refspecs=specs, expected_target=target, before_push=before_push)
+        return "updated", report, published, published.get(default_ref)
+
     def seed(
         self, source: Repository, git_config: GitConfig, open_target: Callable[[], Repository],
         expected_refs: dict[str, str] | None = None, *, exact: bool = False,
@@ -449,8 +532,15 @@ class GitMirror:
             mirror = open_target()
             target = self._remote_refs(mirror)
             check_target = (lambda: before_push(mirror)) if before_push is not None else None
-            self.push_mirror(directory, mirror, source, git_config, refspecs=self._push_specs(snapshot),
-                             expected_target=target, before_push=check_target)
+            content_only = uses_content_snapshots(git_config)
+            if content_only:
+                common = self._fetch_comparison_tips(directory, mirror, heads, target)
+                heads = self._content_commits(directory, heads, common)
+                snapshot = heads
+            updates = {ref: oid for ref, oid in snapshot.items() if target.get(ref) != oid}
+            if updates:
+                self.push_mirror(directory, mirror, None if content_only else source, git_config,
+                                 refspecs=self._push_specs(updates), expected_target=target, before_push=check_target)
             # 如果暂存库当前的默认分支不在新快照里，先把默认分支指向已推送的分支。
             stale = tuple(sorted(target.keys() - snapshot.keys())) if exact else ()
             default_ref = f"refs/heads/{source.default_branch}"
@@ -496,6 +586,9 @@ class GitMirror:
             head = heads.get(f"refs/heads/{source.default_branch}")
             if (existing or git_config is not None) and not heads:
                 raise RuntimeError("source has no readable branches in the selected scope")
+            if git_config is not None and uses_content_snapshots(git_config):
+                target = self._remote_refs(mirror) if existing else {}
+                return self._sync_content(source_directory, source, mirror, heads, target, guard, git_config, before_push)
             report = DeletionReport(0, 0, 0.0, ())
             target_refs: dict[str, str] = {}
             if existing:
@@ -518,8 +611,12 @@ class GitMirror:
                     return "deletion_guarded", report, heads, head
             # GitHub 不允许删除当前默认分支。先推新分支，由引擎切换默认分支，后续再按范围清理。
             deletions = tuple(ref for ref in report.deleted_refs if ref != f"refs/heads/{mirror.default_branch}")
-            # 不带配置且首次推送时保留原有内部接口；实际控制仓总传入 GitConfig。
-            refspecs = self._push_specs(snapshot, deletions) if existing or git_config is not None else None
+            # 历史模式只发送变化的引用，但每个变化引用仍指向上游真实提交或对象。
+            # 无配置的首次推送保留原有内部接口；实际控制仓总传 GitConfig。
+            updates = {ref: oid for ref, oid in snapshot.items() if target_refs.get(ref) != oid}
+            refspecs = self._push_specs(updates, deletions) if existing or git_config is not None else None
+            if refspecs == []:
+                return "unchanged", report, heads, head
             self.push_mirror(source_directory, mirror, source, git_config, refspecs=refspecs,
                              expected_target=target_refs, before_push=before_push)
             return "updated", report, heads, head

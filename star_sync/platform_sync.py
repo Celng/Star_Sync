@@ -117,7 +117,9 @@ class PlatformSynchronizer:
                 continue
             refs = self._valid_pr_refs(pull, mirror, mirror_refs)
             if refs is None:
+                # 暂时使用快照模式不会抹掉显式历史模式已创建的目标 PR 编号。
                 record.platform_objects[key] = {
+                    **record.platform_objects.get(key, {}),
                     "status": "skipped_invalid_code_relation",
                     "source_updated_at": pull.get("updated_at"),
                     "reason": "head_or_base_branch_commit_missing_in_mirror",
@@ -318,11 +320,19 @@ class PlatformSynchronizer:
                 continue
             source_id = int(release["id"])
             key = self._key("release", source_id)
+            previous = record.platform_objects.get(key, {})
             try:
-                target_id = record.platform_objects.get(key, {}).get("target_id")
+                target_id = previous.get("target_id")
+                tag = release.get("tag_name")
+                # 标签必须真实存在且对象一致；缺失时保留旧映射，不让 GitHub 用默认分支自动建标签。
+                source_tag = self.client.tag_object_id(source, tag) if isinstance(tag, str) and tag else None
+                if not source_tag or self.client.tag_object_id(mirror, tag) != source_tag:
+                    record.platform_objects[key] = {**previous, "status": "skipped_unverified_tag"}
+                    report.add("releases", "skipped")
+                    continue
                 payload = {
-                    "tag_name": release.get("tag_name") or f"mirror-release-{source_id}",
-                    "target_commitish": release.get("target_commitish") or source.default_branch,
+                    "tag_name": tag,
+                    "target_commitish": source_tag,
                     "name": release.get("name") or release.get("tag_name") or "Release",
                     "body": self._body(source, "release", source_id, release.get("body"), release.get("html_url")),
                     "draft": bool(release.get("draft", False)),
@@ -337,7 +347,7 @@ class PlatformSynchronizer:
                 record.platform_objects[key] = {"target_id": int(target["id"]), "status": "migrated", "source_updated_at": release.get("published_at") or release.get("created_at"), "assets": config.releases.assets}
                 report.add("releases", "migrated")
             except (GitHubAPIError, KeyError, ValueError) as error:
-                record.platform_objects[key] = {"status": "error", "error": str(error)[:300]}
+                record.platform_objects[key] = {**previous, "status": "error", "error": str(error)[:300]}
                 report.add("releases", "failed")
                 report.messages.append(f"Release {source.full_name}#{source_id}: {error}")
 

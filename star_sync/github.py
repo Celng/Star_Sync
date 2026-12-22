@@ -197,6 +197,15 @@ class GitHubClient:
         status, _, payload = self._request("GET", path)
         return self._parse_repository(status, path, payload)
 
+    def get_repository_by_id(self, repository_id: int) -> Repository:
+        """通过不可变 ID 找到可能已经改名的仓库，避免按旧 URL 跟随到别的库。"""
+        path = f"/repositories/{repository_id}"
+        status, _, payload = self._request("GET", path)
+        repository = self._parse_repository(status, path, payload)
+        if repository.repository_id != repository_id:
+            raise GitHubAPIError(status, "unexpected repository ID", path)
+        return repository
+
     def list_owned_repositories(self) -> list[Repository]:
         """Read all repositories owned by the authenticated account."""
         results: list[Repository] = []
@@ -269,6 +278,23 @@ class GitHubClient:
     def list_review_comments(self, repository: Repository, pull_number: int) -> list[dict[str, Any]]:
         """List inline review comments for one Pull Request."""
         return self._list_pages(self._repo_path(repository, f"/pulls/{pull_number}/comments"))
+
+    def tag_object_id(self, repository: Repository, tag: str) -> str | None:
+        """读取精确标签的 Git 对象 ID，包括附注标签本身，而不是其解引用后的提交。"""
+        path = self._repo_path(repository, f"/git/ref/tags/{urllib.parse.quote(tag, safe='')}")
+        try:
+            status, _, result = self._request("GET", path)
+        except GitHubAPIError as error:
+            # 404 表示无法读取该引用，空仓也可能返回 409；两种情况均不得创建 Release。
+            if error.status in (404, 409):
+                return None
+            raise
+        obj = result.get("object") if isinstance(result, dict) else None
+        oid = obj.get("sha") if isinstance(obj, dict) else None
+        if (not isinstance(oid, str) or len(oid) != 40 or any(c not in "0123456789abcdef" for c in oid)
+                or result.get("ref") != f"refs/tags/{tag}"):
+            raise GitHubAPIError(status, "invalid Git tag reference response", path)
+        return oid
 
     def list_releases(self, repository: Repository) -> list[dict[str, Any]]:
         """List published, draft, and prerelease records for one repository."""
@@ -430,6 +456,10 @@ class GitHubClient:
     def archive_repository(self, repository: Repository) -> Repository:
         """归档仓库令其只读，不修改或删除历史。"""
         return self._patch_repository(repository, {"archived": True})
+
+    def unarchive_repository(self, repository: Repository) -> Repository:
+        """允许经校验的已归档仓库原地改名，不改 Git 内容。"""
+        return self._patch_repository(repository, {"archived": False})
 
     def set_repository_description(self, repository: Repository, description: str) -> Repository:
         """在改名前把已验证的 Git 快照凭据保存在候选库的描述中。"""

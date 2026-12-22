@@ -203,6 +203,8 @@ class MirrorRecord:
     platform_objects: dict[str, dict[str, Any]] = field(default_factory=dict)
     # 列表仅保存历史镜像的仓库 ID 和完整路径，当前绑定仍由 mirror_repository_id 管理。
     archived_mirrors: list[dict[str, Any]] = field(default_factory=list)
+    # 以归档仓库 ID 为键保存归档时验证的源路径，不能从改写后的描述反推并覆盖。
+    archived_source_paths: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "MirrorRecord":
@@ -229,6 +231,7 @@ class MirrorRecord:
             last_error=payload.get("last_error"),
             platform_objects=dict(payload.get("platform_objects") or {}),
             archived_mirrors=list(payload.get("archived_mirrors") or []),
+            archived_source_paths=dict(payload.get("archived_source_paths") or {}),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -251,6 +254,7 @@ class MirrorRecord:
             "last_error": self.last_error,
             "platform_objects": self.platform_objects,
             **({"archived_mirrors": self.archived_mirrors} if self.archived_mirrors else {}),
+            **({"archived_source_paths": self.archived_source_paths} if self.archived_source_paths else {}),
         }
 
 

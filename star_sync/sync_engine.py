@@ -6,13 +6,20 @@ from __future__ import annotations
 import os
 import sys
 import time
+# Counter 以不区分大小写的方式检测截断后仍然重复的计划名称。
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Callable
 
 from .github import GitHubClient, GitHubAPIError
+# 发布映射区分上游 SHA 和镜像合成 SHA；平台对象用镜像端实际分支。
+from .git_mirror import PublishedHeads
 from .index import IndexStore
 from .models import MirrorRecord, Repository, SyncConfig, SyncResult
-from .naming import choose_mirror, foreign_mirror_binding, mirror_description
+from .naming import (
+    archive_origin, choose_mirror, foreign_mirror_binding, mirror_description, mirror_name, plan_names,
+    rollover_parent, source_at_path,
+)
 from .platform_sync import PlatformSynchronizer
 # 换代协调器封装可续跑的远端改名、归档和来源校验。
 from .rollover import MirrorRollover
@@ -53,16 +60,32 @@ class SyncEngine:
         records = self.index_store.load()
         starred = self._deduplicate_starred(self.client.list_starred())
         owned = self.client.list_owned_repositories()
-        starred_ids = set()
+        # 即使源已删除或转移，也先恢复因上次中断而暂时可写的历史库，再安排本轮名称。
+        for repository in tuple(owned):
+            try:
+                self.rollover.recover_archive_rename(repository, owned)
+            except (RuntimeError, OSError) as error:
+                self._log(f"::error::{repository.full_name}: archive rename recovery failed: {error}")
+                return 1  # 已确认有未修复的历史变更，不继续任何仓库写入。
+        by_source = {source.repository_id: (source, starred_at) for source, starred_at in starred}
+        starred_ids = set(by_source)
+        planned = plan_names([source for source, _ in starred], records, owned)
+        idle = self._pin_idle_names(records, owned, planned, starred_ids)
+        occupancy = Counter(name.casefold() for name in planned.values())
+        idle_failed = set()
 
-        # This loop handles every currently starred repository independently so one source failure does not stop others.
-        for source, starred_at in starred:
-            starred_ids.add(source.repository_id)
-            self._process_starred(source, starred_at, owned, records)
+        # 只有目标名当前由计划迁移的仓库占用时才调整队列；原地保留 ID 并复查实际占位。
+        for source_id in self._ordered_sync_ids(list(by_source) + idle, records, owned, planned):
+            desired = planned[source_id]
+            if source_id in starred_ids:
+                source, starred_at = by_source[source_id]
+                self._process_starred(source, starred_at, owned, records, desired, occupancy[desired.casefold()] > 1)
+            elif occupancy[desired.casefold()] == 1 and not self._rename_unstarred(records[source_id], desired, owned):
+                idle_failed.add(source_id)
 
         # 历史记录不在本轮 Star 列表时先检查源仓库是否仍存在，避免把删除源仓库误判成普通取消 Star。
         for source_id, record in records.items():
-            if source_id in starred_ids:
+            if source_id in starred_ids or source_id in idle_failed:
                 continue
             if record.status in {"unstarred", "source_deleted"} and not record.last_error:
                 continue
@@ -93,6 +116,91 @@ class SyncEngine:
         if self.guard_triggered and self.config.deletion_guard.fail_workflow:
             return 1
         return 0
+
+    def _pin_idle_names(self, records: dict[int, MirrorRecord], owned: list[Repository],
+                        planned: dict[int, str], starred_ids: set[int]) -> list[int]:
+        """不可迁移的历史源仅占用库的实际名称，不预占无法落实的目标名。"""
+        by_id = {repo.repository_id: repo for repo in owned}
+        ready = []
+        for source_id, record in records.items():
+            if source_id in starred_ids or source_id not in planned:
+                continue
+            repo = by_id.get(record.mirror_repository_id)
+            if repo is None or "/" not in record.source_full_name:
+                planned.pop(source_id)
+                continue
+            name = record.source_full_name.split("/", 1)[1]
+            desired = planned[source_id]
+            if (not repo.archived and record.status != "source_deleted" and desired.casefold() != mirror_name(name).casefold()
+                    and repo.name.casefold() in {mirror_name(name).casefold(), desired.casefold()}):
+                try:
+                    source = self.client.get_repository(record.source_full_name)
+                except GitHubAPIError:
+                    pass  # 缺席源分类步骤单独区分不可访问和已删除。
+                else:
+                    if source.repository_id == source_id and source.full_name.casefold() == record.source_full_name.casefold():
+                        ready.append(source_id)
+                        continue
+            planned[source_id] = repo.name
+        return ready
+
+    @staticmethod
+    def _ordered_sync_ids(pending: list[int], records: dict[int, MirrorRecord], owned: list[Repository],
+                          planned: dict[int, str]) -> list[int]:
+        """目标名被另一个计划移走的活动库占用时先处理占用者；环形冲突保持原顺序并拒绝占用。"""
+        by_id = {repo.repository_id: repo for repo in owned if not repo.archived}
+        departing = {}
+        for source_id in pending:
+            record = records.get(source_id)
+            repo = by_id.get(record.mirror_repository_id) if record is not None else None
+            if repo is not None and repo.name.casefold() != planned[source_id].casefold():
+                departing[repo.name.casefold()] = source_id
+        result = []
+        remaining = set(pending)
+        while pending:
+            position = next((i for i, source_id in enumerate(pending)
+                             if departing.get(planned[source_id].casefold()) not in remaining), 0)
+            source_id = pending.pop(position)
+            remaining.remove(source_id)
+            result.append(source_id)
+        return result
+
+    def _rename_unstarred(self, record: MirrorRecord, desired: str, owned: list[Repository]) -> bool:
+        """同名组可原地重命名仍可读的历史绑定，但不为取消 Star 的源建库或推送。"""
+        if "/" not in record.source_full_name or record.status == "source_deleted":
+            return True
+        _, short_name = record.source_full_name.split("/", 1)
+        if desired.casefold() == mirror_name(short_name).casefold():
+            return True
+        repo = next((item for item in owned if item.repository_id == record.mirror_repository_id), None)
+        active_names = {mirror_name(short_name).casefold(), desired.casefold()}
+        if repo is None or repo.archived or repo.name.casefold() not in active_names:
+            return True
+        try:
+            source = self.client.get_repository(record.source_full_name)
+        except GitHubAPIError:
+            return True  # 交给既有缺席源分类逻辑；不修改远端。
+        if (source.repository_id != record.source_repository_id
+                or source.full_name.casefold() != record.source_full_name.casefold()):
+            return True
+        try:
+            # 远端先改名、本地索引滞后的情况下仍核对真实归属，再恢复记录。
+            if repo.name.casefold() == desired.casefold():
+                if record.mirror_full_name == repo.full_name and record.name_strategy == "owner_suffix" and not record.archived_mirrors:
+                    return True
+                renamed = self.rollover.require_writable(repo, source)
+            else:
+                renamed = self.rollover.rename_active(source, repo, owned, desired)
+            self._bind_mirror(record, renamed, "owner_suffix")
+            self._suffix_archives(source, record, owned)
+        except (GitHubAPIError, RuntimeError, OSError) as error:
+            record.status = "error"
+            record.last_error = str(error)[:500]
+            self.failures += 1
+            self.results.append(SyncResult(record.source_full_name, record.mirror_full_name, "error", record.last_error))
+            self._log(f"::error::{record.source_full_name}: {record.last_error}")
+            return False
+        return True
 
     def _classify_missing_source(self, record: MirrorRecord) -> str:
         """读取缺席 Star 列表的历史源仓库，并返回生命周期状态。"""
@@ -136,6 +244,8 @@ class SyncEngine:
         starred_at: str | None,
         owned: list[Repository],
         records: dict[int, MirrorRecord],
+        desired: str,
+        duplicate_name: bool,
     ) -> None:
         """Create or update one source mirror and write its state into the index."""
         timestamp = self.now()
@@ -149,7 +259,7 @@ class SyncEngine:
                 first_linked_at=timestamp,
             )
             records[source.repository_id] = record
-        else:
+        elif record.mirror_repository_id is None:
             record.source_full_name = source.full_name
             record.source_url = source.html_url
             record.source_default_branch = source.default_branch
@@ -160,22 +270,50 @@ class SyncEngine:
         started = time.monotonic()
         self._log(f"sync-start: {source.full_name}")
         try:
-            # 先拒绝历史绑定冲突，再判断是否需要续跑改名或执行普通同步。
-            foreign = foreign_mirror_binding(source, owned, records)
-            pending = None if foreign else self.rollover.find_pending(source, owned, record.mirror_repository_id)
-            if pending is not None:
+            # 以已设置的源路径为旧身份，成功接管前不覆盖，保证下一轮能恢复。
+            suffixed = desired.casefold() != mirror_name(source.name).casefold()
+            strategy = "owner_suffix" if suffixed else "prefix"
+            foreign = foreign_mirror_binding(source, owned, records, desired)
+            if duplicate_name or foreign:
+                self._name_conflict(source, record, foreign or f"multiple sources resolve to {desired}")
+                return
+            historical_ids = {item["repository_id"] for item in record.archived_mirrors if "repository_id" in item}
+            # 若换代已接管先前的无后缀名称，先完成它，再原地改成同名分流后的名称。
+            bare = mirror_name(source.name)
+            promoted_at_bare = suffixed and any(
+                repo.name.casefold() == bare.casefold() and not repo.archived
+                and rollover_parent(repo, source) is not None for repo in owned
+            )
+            recovery_name = bare if promoted_at_bare else desired
+            if record.mirror_repository_id is not None and record.source_full_name.casefold() != source.full_name.casefold():
+                old = next((repo for repo in owned if repo.repository_id == record.mirror_repository_id), None)
+                if old is None or "/" not in record.source_full_name:
+                    raise RuntimeError("source path changed but the old mirror binding cannot be verified")
+                old_source = source_at_path(source, record.source_full_name)
+                previous_id = old.repository_id
+                old, old_source = self.rollover.finish_before_source_move(source, old_source, old, owned)
+                old_suffixed = old.name.casefold() == mirror_name(old_source.name, old_source.owner).casefold()
+                if old.repository_id == previous_id:
+                    old_suffixed = old_suffixed or record.name_strategy == "owner_suffix"
+                else:
+                    # 已完成中间一代，先保存前代来源和中间绑定，第二次换代失败也可继续。
+                    record.archived_source_paths.setdefault(str(previous_id), record.source_full_name)
+                    self._bind_mirror(record, old, "owner_suffix" if old_suffixed else "prefix")
+                    record.source_full_name = old_source.full_name
+                mirror, refs, head = self.rollover.complete(
+                    source, old, owned, canonical=recovery_name, old_source=old_source, old_suffixed=old_suffixed,
+                )
+                status = "rolled_over"
+            elif pending := self.rollover.find_pending(source, owned, record.mirror_repository_id, recovery_name,
+                                                        historical_ids=historical_ids):
                 self.guard_triggered = True
-                mirror, refs, head = self.rollover.complete(source, pending, owned)
+                mirror, refs, head = self.rollover.complete(source, pending, owned, canonical=recovery_name)
                 status = "rolled_over"
                 self._warn(f"{source.full_name}: completed pending mirror rollover to {mirror.full_name}")
             else:
-                decision = choose_mirror(source, owned, records)
-                if conflict := foreign or decision.conflict:
-                    record.status = "name_conflict"
-                    record.last_error = conflict
-                    self.failures += 1
-                    self.results.append(SyncResult(source.full_name, record.mirror_full_name, "name_conflict", conflict))
-                    self._log(f"::error::{source.full_name}: {conflict}")
+                decision = choose_mirror(source, owned, records, recovery_name)
+                if decision.conflict:
+                    self._name_conflict(source, record, decision.conflict)
                     return
                 mirror = decision.mirror
                 if mirror is None:
@@ -190,7 +328,9 @@ class SyncEngine:
                     )
                     status = "created"
                 else:
-                    self._bind_mirror(record, mirror, decision.strategy)
+                    if suffixed:
+                        mirror = self.rollover.rename_active(source, mirror, owned, desired)
+                    self._bind_mirror(record, mirror, strategy)
                     status, report, refs, head = self.git_mirror.sync(
                         source, mirror, existing=True, guard=self.config.deletion_guard,
                         git_config=self.config.git,
@@ -207,21 +347,41 @@ class SyncEngine:
                         record.last_warning = warning
                         self._warn(warning)
                         # 新库不再进入原镜像保护分支，单轮不会递归创建下一代。
-                        mirror, refs, head = self.rollover.complete(source, mirror, owned, refs)
+                        mirror, refs, head = self.rollover.complete(source, mirror, owned, refs, canonical=desired)
                         status = "rolled_over"
 
-            self._bind_mirror(record, mirror)
-            # 归档链可从已验证的远端 ID 恢复；保留索引中旧的归档记录，即使后来不可读。
+            if suffixed and mirror.name.casefold() != desired.casefold():
+                mirror = self.rollover.rename_active(source, mirror, owned, desired)
+            self._bind_mirror(record, mirror, strategy)
+            bound_path = record.source_full_name
+            record.source_full_name = source.full_name
+            record.source_url = source.html_url
+            record.source_default_branch = source.default_branch
+            # 按 ID 合并已证实的归档路径，即使旧索引未跟上远端改名也不会多出一代。
+            history = {item["repository_id"]: item for item in record.archived_mirrors if "repository_id" in item}
+            historical_repos = {repo.repository_id: repo for repo in owned}
             for archived in self.rollover.archived_chain(source, mirror, owned):
-                if not any(item.get("repository_id") == archived["repository_id"] for item in record.archived_mirrors):
-                    record.archived_mirrors.append(archived)
+                archive_id = archived["repository_id"]
+                history.setdefault(archive_id, archived)
+                archive = historical_repos[archive_id]
+                origin = archive_origin(archive, source)
+                # 保留此前确认的路径；旧版无来源记录时只接受已知绑定或包含相同源 ID 的标记。
+                if origin is not None and (origin.full_name.casefold() in {bound_path.casefold(), source.full_name.casefold()}
+                                           or rollover_parent(archive, origin) is not None):
+                    record.archived_source_paths.setdefault(str(archive_id), origin.full_name)
+            record.archived_mirrors = list(history.values())
+            if suffixed:
+                self._suffix_archives(source, record, owned)
             record.last_synced_at = timestamp
-            record.last_source_refs = refs
-            record.last_source_head = head
+            record.last_source_refs = refs.source_refs if isinstance(refs, PublishedHeads) else refs
+            record.last_source_head = record.last_source_refs.get(f"refs/heads/{source.default_branch}")
             if status != "rolled_over":
                 record.last_warning = None
 
             mirror = self.rollover.require_writable(mirror, self.rollover.require_source(source))
+            # 无 Git 变化时不会执行推送前钩子；Actions 禁用设置仍需生效。
+            if status == "unchanged" and self.config.actions.disabled:
+                self.client.set_actions_enabled(mirror, enabled=False)
             platform = self.config.platform
             features = {}
             if platform.pull_requests.enabled or platform.issues.enabled:
@@ -250,6 +410,28 @@ class SyncEngine:
             self.results.append(SyncResult(source.full_name, record.mirror_full_name, "error", record.last_error))
             self._log(f"::error::{source.full_name}: {record.last_error}")
             self._log(f"sync-failed: {source.full_name} ({time.monotonic() - started:.1f}s)")
+
+    def _name_conflict(self, source: Repository, record: MirrorRecord, conflict: str) -> None:
+        """记录可采取行动的命名冲突；不创建仓库或吞掉失败。"""
+        record.status = "name_conflict"
+        record.last_error = conflict
+        self.failures += 1
+        self.results.append(SyncResult(source.full_name, record.mirror_full_name, "name_conflict", conflict))
+        self._log(f"::error::{source.full_name}: {conflict}")
+
+    def _suffix_archives(self, source: Repository, record: MirrorRecord, owned: list[Repository]) -> None:
+        """按索引的历史 ID 执行原地迁移；从未找到记录的库不解档。"""
+        by_id = {repo.repository_id: repo for repo in owned}
+        active = by_id.get(record.mirror_repository_id)
+        if active is None:
+            return
+        for item in record.archived_mirrors:
+            historical = by_id.get(item.get("repository_id"))
+            if historical is not None and historical.repository_id != active.repository_id:
+                known_path = record.archived_source_paths.get(str(historical.repository_id), source.full_name)
+                historical = self.rollover.suffix_archive(source, active, historical, owned,
+                                                          str(item.get("full_name", "")), known_path)
+                item["full_name"] = historical.full_name
 
     @staticmethod
     def _bind_mirror(record: MirrorRecord, mirror: Repository, strategy: str | None = None) -> None:
