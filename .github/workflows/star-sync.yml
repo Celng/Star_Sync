@@ -93,7 +93,7 @@ jobs:
     # 这项任务会写镜像和 main 索引；从其他分支手动派发时不得执行远端写入。
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 360
     steps:
       - name: Check out control repository
         uses: actions/checkout@v4
