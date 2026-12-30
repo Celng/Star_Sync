@@ -8,7 +8,7 @@
       "last_source_refs": {
         "refs/heads/master": "6c4bc32b15ce748d211f45d536f5d5511ef9f368"
       },
-      "last_synced_at": "2026-12-29T22:58:40+00:00",
+      "last_synced_at": "2026-12-30T23:05:54+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_caj2pdf",
       "mirror_repository_id": 1511862838,
@@ -28,7 +28,7 @@
       "last_source_refs": {
         "refs/heads/master": "2ebb93eee4d3a9d90d4a75c85a511050df93e7b7"
       },
-      "last_synced_at": "2026-12-29T23:01:52+00:00",
+      "last_synced_at": "2026-12-30T23:08:33+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ant-design-pro",
       "mirror_repository_id": 1494738645,
@@ -51,14 +51,14 @@
         "1485093474": "NousResearch/hermes-agent"
       },
       "first_linked_at": "2026-12-06T01:54:53+00:00",
-      "last_error": null,
+      "last_error": "source branches changed after the deletion check; retry synchronization",
       "last_seen_starred_at": "2026-12-05T17:50:13Z",
       "last_source_head": "840fdbe13b41b458f9f88aeffd78a0346d0fb1c4",
       "last_source_refs": {
         "refs/heads/main": "840fdbe13b41b458f9f88aeffd78a0346d0fb1c4"
       },
       "last_synced_at": "2026-12-29T23:04:21+00:00",
-      "last_warning": null,
+      "last_warning": "NousResearch/hermes-agent -> Celng/MIRROR_hermes-agent: deletion guard blocked old mirror update, deleted=147, old_files=34526, ratio=0.43%, refs=refs/heads/main, removed_refs=",
       "mirror_full_name": "Celng/MIRROR_hermes-agent",
       "mirror_repository_id": 1507475823,
       "name_strategy": "prefix",
@@ -67,7 +67,7 @@
       "source_full_name": "NousResearch/hermes-agent",
       "source_repository_id": 1024554267,
       "source_url": "https://github.com/NousResearch/hermes-agent",
-      "status": "starred"
+      "status": "error"
     },
     "1032459340": {
       "first_linked_at": "2026-12-14T07:14:36+00:00",
@@ -77,7 +77,7 @@
       "last_source_refs": {
         "refs/heads/main": "7c853de78c51fc31a2728296f38eae754b9798d5"
       },
-      "last_synced_at": "2026-12-29T23:01:38+00:00",
+      "last_synced_at": "2026-12-30T23:08:23+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_OpenSpec",
       "mirror_repository_id": 1494738311,
@@ -97,7 +97,7 @@
       "last_source_refs": {
         "refs/heads/main": "571736d35db0f0611f2faf90bc0703f2eb632670"
       },
-      "last_synced_at": "2026-12-29T23:01:33+00:00",
+      "last_synced_at": "2026-12-30T23:08:20+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_spec-kit",
       "mirror_repository_id": 1494738177,
@@ -117,7 +117,7 @@
       "last_source_refs": {
         "refs/heads/main": "522986dabe61efd8bee711a6ffe30df679cf6195"
       },
-      "last_synced_at": "2026-12-29T22:59:21+00:00",
+      "last_synced_at": "2026-12-30T23:06:34+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_superpowers",
       "mirror_repository_id": 1506342021,
@@ -133,11 +133,11 @@
       "first_linked_at": "2026-12-27T21:39:32+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-27T15:51:13Z",
-      "last_source_head": "d48a650883d033292e6d6e99411175416c4d26ec",
+      "last_source_head": "5ea8ffcd4f4dedbffd2ddadb8a4717a171aba718",
       "last_source_refs": {
-        "refs/heads/master": "d48a650883d033292e6d6e99411175416c4d26ec"
+        "refs/heads/master": "5ea8ffcd4f4dedbffd2ddadb8a4717a171aba718"
       },
-      "last_synced_at": "2026-12-29T22:56:50+00:00",
+      "last_synced_at": "2026-12-30T23:03:55+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_Babylon.js",
       "mirror_repository_id": 1514296800,
@@ -157,7 +157,7 @@
       "last_source_refs": {
         "refs/heads/main": "95fdc128af4ca1ae16b3226f9430f1bad97b0656"
       },
-      "last_synced_at": "2026-12-29T22:59:17+00:00",
+      "last_synced_at": "2026-12-30T23:06:32+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_communitytools",
       "mirror_repository_id": 1506341914,
@@ -177,7 +177,7 @@
       "last_source_refs": {
         "refs/heads/main": "1ee6f655a7126af2d459b61eceb3823c67f18a59"
       },
-      "last_synced_at": "2026-12-29T23:04:06+00:00",
+      "last_synced_at": "2026-12-30T23:10:40+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_mcp-server-tauri",
       "mirror_repository_id": 1486330891,
@@ -197,7 +197,7 @@
       "last_source_refs": {
         "refs/heads/main": "c5bf3c9af7498dd38ffc0cf74b3c244208d42ea6"
       },
-      "last_synced_at": "2026-12-29T23:00:44+00:00",
+      "last_synced_at": "2026-12-30T23:07:43+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ui-ux-pro-max-skill",
       "mirror_repository_id": 1498923330,
@@ -217,7 +217,7 @@
       "last_source_refs": {
         "refs/heads/main": "18e8440f8e9eebe072fe1617bf19af957e942a97"
       },
-      "last_synced_at": "2026-12-29T23:00:51+00:00",
+      "last_synced_at": "2026-12-30T23:07:46+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_agent-skills_vercel-labs",
       "mirror_repository_id": 1507551037,
@@ -237,7 +237,7 @@
       "last_source_refs": {
         "refs/heads/main": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5"
       },
-      "last_synced_at": "2026-12-29T22:59:13+00:00",
+      "last_synced_at": "2026-12-30T23:06:28+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_skills_trailofbits",
       "mirror_repository_id": 1507549085,
@@ -253,11 +253,11 @@
       "first_linked_at": "2026-12-06T02:02:26+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-01T12:27:51Z",
-      "last_source_head": "b5aa19e15c8fd370319ea22f8d1104d42aa0af34",
+      "last_source_head": "e6e43109fa6c1226ccdfa479bb968d3fa311b21e",
       "last_source_refs": {
-        "refs/heads/main": "b5aa19e15c8fd370319ea22f8d1104d42aa0af34"
+        "refs/heads/main": "e6e43109fa6c1226ccdfa479bb968d3fa311b21e"
       },
-      "last_synced_at": "2026-12-29T23:05:52+00:00",
+      "last_synced_at": "2026-12-30T23:12:46+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ECC",
       "mirror_repository_id": 1485237797,
@@ -277,7 +277,7 @@
       "last_source_refs": {
         "refs/heads/main": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78"
       },
-      "last_synced_at": "2026-12-29T23:00:24+00:00",
+      "last_synced_at": "2026-12-30T23:07:28+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_skills_vuejs-ai",
       "mirror_repository_id": 1498922540,
@@ -297,7 +297,7 @@
       "last_source_refs": {
         "refs/heads/main": "558baad362af1352fb24c7998d758ba15ed8d581"
       },
-      "last_synced_at": "2026-12-29T23:00:28+00:00",
+      "last_synced_at": "2026-12-30T23:07:31+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_skills_mattpocock",
       "mirror_repository_id": 1507550531,
@@ -317,7 +317,7 @@
       "last_source_refs": {
         "refs/heads/main": "222e27f4101d38146583874a92720593679dd809"
       },
-      "last_synced_at": "2026-12-29T23:00:40+00:00",
+      "last_synced_at": "2026-12-30T23:07:40+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_Product-Manager-Skills",
       "mirror_repository_id": 1498923159,
@@ -337,7 +337,7 @@
       "last_source_refs": {
         "refs/heads/main": "12a743c79afc213382391a9a68d48c61a2ee5cd7"
       },
-      "last_synced_at": "2026-12-29T23:05:00+00:00",
+      "last_synced_at": "2026-12-30T23:11:57+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_Wireshark-MCP",
       "mirror_repository_id": 1485216572,
@@ -353,11 +353,11 @@
       "first_linked_at": "2026-12-06T23:40:30+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-06T17:24:09Z",
-      "last_source_head": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "last_source_head": "abeb209c43eb9fff62ab078d48c16d8d11d6257c",
       "last_source_refs": {
-        "refs/heads/main": "702dac3bb2282d8c88c003acb15070e21331cd08"
+        "refs/heads/main": "abeb209c43eb9fff62ab078d48c16d8d11d6257c"
       },
-      "last_synced_at": "2026-12-29T23:04:13+00:00",
+      "last_synced_at": "2026-12-30T23:10:45+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_agent-skills_addyosmani",
       "mirror_repository_id": 1486331122,
@@ -377,7 +377,7 @@
       "last_source_refs": {
         "refs/heads/master": "dd32ab944031ab8f64e8c5d2ed2b3df8b6fc0164"
       },
-      "last_synced_at": "2026-12-29T23:03:15+00:00",
+      "last_synced_at": "2026-12-30T23:09:53+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_saga-mcp",
       "mirror_repository_id": 1492407739,
@@ -393,11 +393,11 @@
       "first_linked_at": "2026-12-06T02:02:21+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-01T12:32:54Z",
-      "last_source_head": "7d79a59ed496c1bc5c3769ecb2fe897c2547267a",
+      "last_source_head": "07f4ba2ec5b97cb926ba9328652edf7dfb52e542",
       "last_source_refs": {
-        "refs/heads/main": "7d79a59ed496c1bc5c3769ecb2fe897c2547267a"
+        "refs/heads/main": "07f4ba2ec5b97cb926ba9328652edf7dfb52e542"
       },
-      "last_synced_at": "2026-12-29T23:05:48+00:00",
+      "last_synced_at": "2026-12-30T23:12:40+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_CloakBrowser",
       "mirror_repository_id": 1485217044,
@@ -417,7 +417,7 @@
       "last_source_refs": {
         "refs/heads/main": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef"
       },
-      "last_synced_at": "2026-12-29T23:00:36+00:00",
+      "last_synced_at": "2026-12-30T23:07:37+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_pm-skills",
       "mirror_repository_id": 1498922851,
@@ -437,7 +437,7 @@
       "last_source_refs": {
         "refs/heads/main": "aed9cfd3277740755f6bfc1155c7aa645403b760"
       },
-      "last_synced_at": "2026-12-29T22:54:29+00:00",
+      "last_synced_at": "2026-12-30T23:01:20+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_gsap-skills",
       "mirror_repository_id": 1517307125,
@@ -466,25 +466,30 @@
         {
           "full_name": "Celng/MIRROR_gstack__archive_1513027160",
           "repository_id": 1513027160
+        },
+        {
+          "full_name": "Celng/MIRROR_gstack__archive_1517312496",
+          "repository_id": 1517312496
         }
       ],
       "archived_source_paths": {
         "1497829024": "garrytan/gstack",
         "1510682544": "garrytan/gstack",
         "1511864265": "garrytan/gstack",
-        "1513027160": "garrytan/gstack"
+        "1513027160": "garrytan/gstack",
+        "1517312496": "garrytan/gstack"
       },
       "first_linked_at": "2026-12-22T17:00:53+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-14T23:38:54Z",
-      "last_source_head": "0cd790c05f5d86b836857ddab3f9f20052fcf32e",
+      "last_source_head": "1a7fd64352b70bafc6d294116ea3af7378e3a34f",
       "last_source_refs": {
-        "refs/heads/main": "0cd790c05f5d86b836857ddab3f9f20052fcf32e"
+        "refs/heads/main": "1a7fd64352b70bafc6d294116ea3af7378e3a34f"
       },
-      "last_synced_at": "2026-12-29T23:00:55+00:00",
-      "last_warning": "garrytan/gstack -> Celng/MIRROR_gstack: deletion guard blocked old mirror update, deleted=147, old_files=5022, ratio=2.93%, refs=refs/heads/main, removed_refs=",
+      "last_synced_at": "2026-12-30T23:07:49+00:00",
+      "last_warning": "garrytan/gstack -> Celng/MIRROR_gstack: deletion guard blocked old mirror update, deleted=200, old_files=4891, ratio=4.09%, refs=refs/heads/main, removed_refs=",
       "mirror_full_name": "Celng/MIRROR_gstack",
-      "mirror_repository_id": 1517312496,
+      "mirror_repository_id": 1518752035,
       "name_strategy": "prefix",
       "platform_objects": {},
       "source_default_branch": "main",
@@ -501,7 +506,7 @@
       "last_source_refs": {
         "refs/heads/main": "d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb"
       },
-      "last_synced_at": "2026-12-29T22:54:08+00:00",
+      "last_synced_at": "2026-12-30T23:01:14+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_motion-design-skill",
       "mirror_repository_id": 1517306862,
@@ -517,11 +522,11 @@
       "first_linked_at": "2026-12-14T07:14:55+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-12T16:29:21Z",
-      "last_source_head": "bcdcd441448b5a30df5632cf961c070f7b0bcf05",
+      "last_source_head": "9bf00213b48bb4a1d457bbe2966ab925bb6deb30",
       "last_source_refs": {
-        "refs/heads/dev": "bcdcd441448b5a30df5632cf961c070f7b0bcf05"
+        "refs/heads/dev": "9bf00213b48bb4a1d457bbe2966ab925bb6deb30"
       },
-      "last_synced_at": "2026-12-29T23:01:58+00:00",
+      "last_synced_at": "2026-12-30T23:08:36+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_tabler",
       "mirror_repository_id": 1494738749,
@@ -546,11 +551,11 @@
       "first_linked_at": "2026-12-08T05:49:49+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-07T21:47:24Z",
-      "last_source_head": "89b324826974cd4e3e20d37785afa3aae7cfed2f",
+      "last_source_head": "ec47190da03da0f7022cb23c2f8bcf3c95c120a9",
       "last_source_refs": {
-        "refs/heads/main": "89b324826974cd4e3e20d37785afa3aae7cfed2f"
+        "refs/heads/main": "ec47190da03da0f7022cb23c2f8bcf3c95c120a9"
       },
-      "last_synced_at": "2026-12-29T23:03:50+00:00",
+      "last_synced_at": "2026-12-30T23:10:25+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_rea",
       "mirror_repository_id": 1514346844,
@@ -570,7 +575,7 @@
       "last_source_refs": {
         "refs/heads/main": "70ecdeec182ac1ac85e920d52bd387073114cdd2"
       },
-      "last_synced_at": "2026-12-29T22:58:29+00:00",
+      "last_synced_at": "2026-12-30T23:05:42+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_awesome-gpt-image-2_YouMind-OpenLab",
       "mirror_repository_id": 1511862604,
@@ -590,7 +595,7 @@
       "last_source_refs": {
         "refs/heads/main": "31cd89101807a036b8be303f51dc300ccdab4cbc"
       },
-      "last_synced_at": "2026-12-29T22:58:06+00:00",
+      "last_synced_at": "2026-12-30T23:05:22+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_oh-story",
       "mirror_repository_id": 1513025251,
@@ -606,11 +611,11 @@
       "first_linked_at": "2026-12-25T22:14:37+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-25T14:17:20Z",
-      "last_source_head": "002daf8e07520608abc886f3b23423f01989bbce",
+      "last_source_head": "df50ca791cf857007d083131d695111e0aa0e315",
       "last_source_refs": {
-        "refs/heads/main": "002daf8e07520608abc886f3b23423f01989bbce"
+        "refs/heads/main": "df50ca791cf857007d083131d695111e0aa0e315"
       },
-      "last_synced_at": "2026-12-29T22:58:34+00:00",
+      "last_synced_at": "2026-12-30T23:05:47+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_gpt_image_playground",
       "mirror_repository_id": 1511862716,
@@ -630,7 +635,7 @@
       "last_source_refs": {
         "refs/heads/main": "1622bb6547f7044acfcc7391af548e72d1b47029"
       },
-      "last_synced_at": "2026-12-29T22:58:18+00:00",
+      "last_synced_at": "2026-12-30T23:05:30+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_awesome-gpt-image-2_freestylefly",
       "mirror_repository_id": 1511862490,
@@ -650,7 +655,7 @@
       "last_source_refs": {
         "refs/heads/main": "aab2390249f4ec90277dee0da01fb5d39ab9d695"
       },
-      "last_synced_at": "2026-12-29T22:57:19+00:00",
+      "last_synced_at": "2026-12-30T23:04:34+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_open-design",
       "mirror_repository_id": 1514297137,
@@ -666,11 +671,11 @@
       "first_linked_at": "2026-12-10T07:11:59+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-09T19:00:17Z",
-      "last_source_head": "d1157a8d8def91f3a46317d775f8a1e04566d381",
+      "last_source_head": "698f5212e3345a314e1ad57e646032243d6b419a",
       "last_source_refs": {
-        "refs/heads/main": "d1157a8d8def91f3a46317d775f8a1e04566d381"
+        "refs/heads/main": "698f5212e3345a314e1ad57e646032243d6b419a"
       },
-      "last_synced_at": "2026-12-29T23:03:36+00:00",
+      "last_synced_at": "2026-12-30T23:10:09+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_RenForge",
       "mirror_repository_id": 1490939866,
@@ -690,7 +695,7 @@
       "last_source_refs": {
         "refs/heads/main": "b972ad0e90f26d8f044828f004da22a4a585da12"
       },
-      "last_synced_at": "2026-12-29T23:05:04+00:00",
+      "last_synced_at": "2026-12-30T23:12:00+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_reverse-skill",
       "mirror_repository_id": 1485216637,
@@ -706,11 +711,11 @@
       "first_linked_at": "2026-12-14T07:14:42+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-12T16:49:44Z",
-      "last_source_head": "8ce189d135fc2c8753f4e40d00580d4c9a5f8f80",
+      "last_source_head": "ee52cd97d6c9ed4f012c2e9d6300acb32dcd84c3",
       "last_source_refs": {
-        "refs/heads/main": "8ce189d135fc2c8753f4e40d00580d4c9a5f8f80"
+        "refs/heads/main": "ee52cd97d6c9ed4f012c2e9d6300acb32dcd84c3"
       },
-      "last_synced_at": "2026-12-29T23:01:44+00:00",
+      "last_synced_at": "2026-12-30T23:08:27+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_halo",
       "mirror_repository_id": 1494738423,
@@ -730,7 +735,7 @@
       "last_source_refs": {
         "refs/heads/main": "4236069512a8f219004172fe4af94b44ca6b8bec"
       },
-      "last_synced_at": "2026-12-29T22:58:13+00:00",
+      "last_synced_at": "2026-12-30T23:05:25+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_OpenFic",
       "mirror_repository_id": 1513025356,
@@ -750,7 +755,7 @@
       "last_source_refs": {
         "refs/heads/main": "03964b870ef70f5447437d1aa7174ee11d193aa0"
       },
-      "last_synced_at": "2026-12-29T22:53:51+00:00",
+      "last_synced_at": "2026-12-30T23:01:04+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_AdCraft",
       "mirror_repository_id": 1517306679,
@@ -775,11 +780,11 @@
       "first_linked_at": "2026-12-22T16:36:14+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-22T05:20:26Z",
-      "last_source_head": "4ee8aa09844fddc0fa8c5eb282a20118d6fe00cf",
+      "last_source_head": "a04d8538d9c3afe0a139a635e6c472132da2b725",
       "last_source_refs": {
-        "refs/heads/main": "4ee8aa09844fddc0fa8c5eb282a20118d6fe00cf"
+        "refs/heads/main": "a04d8538d9c3afe0a139a635e6c472132da2b725"
       },
-      "last_synced_at": "2026-12-29T22:59:04+00:00",
+      "last_synced_at": "2026-12-30T23:06:19+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_research-agent-skills",
       "mirror_repository_id": 1507820872,
@@ -791,6 +796,46 @@
       "source_url": "https://github.com/KalarisLabs/research-agent-skills",
       "status": "starred"
     },
+    "1305681428": {
+      "first_linked_at": "2026-12-30T23:00:15+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-30T15:25:05Z",
+      "last_source_head": "cc4796ca3416fe2fea5e9538b6c2a5dabdf1514d",
+      "last_source_refs": {
+        "refs/heads/main": "cc4796ca3416fe2fea5e9538b6c2a5dabdf1514d"
+      },
+      "last_synced_at": "2026-12-30T23:00:15+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/MIRROR_Pinpoint",
+      "mirror_repository_id": 1518746103,
+      "name_strategy": "prefix",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "TinySuiteHQ/Pinpoint",
+      "source_repository_id": 1305681428,
+      "source_url": "https://github.com/TinySuiteHQ/Pinpoint",
+      "status": "starred"
+    },
+    "1322458975": {
+      "first_linked_at": "2026-12-30T23:00:32+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-30T05:33:15Z",
+      "last_source_head": "63a4e143ad54d1d7ea9d7fa85615283beaaf3f1d",
+      "last_source_refs": {
+        "refs/heads/main": "63a4e143ad54d1d7ea9d7fa85615283beaaf3f1d"
+      },
+      "last_synced_at": "2026-12-30T23:00:32+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/MIRROR_JD-Taobao-MCP",
+      "mirror_repository_id": 1518746311,
+      "name_strategy": "prefix",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "HaonanYu123/JD-Taobao-MCP",
+      "source_repository_id": 1322458975,
+      "source_url": "https://github.com/HaonanYu123/JD-Taobao-MCP",
+      "status": "starred"
+    },
     "135321861": {
       "first_linked_at": "2026-12-14T07:15:30+00:00",
       "last_error": null,
@@ -799,7 +844,7 @@
       "last_source_refs": {
         "refs/heads/master": "b86338da04a040247a07f46100a86dcfb3875909"
       },
-      "last_synced_at": "2026-12-29T23:02:34+00:00",
+      "last_synced_at": "2026-12-30T23:09:13+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_kratos",
       "mirror_repository_id": 1494740007,
@@ -819,7 +864,7 @@
       "last_source_refs": {
         "refs/heads/main": "17c76921a23e8d4dea4e9f82ee7f767bb7dbb181"
       },
-      "last_synced_at": "2026-12-29T22:59:00+00:00",
+      "last_synced_at": "2026-12-30T23:06:17+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ComfyUI-custom-api",
       "mirror_repository_id": 1507429670,
@@ -835,11 +880,11 @@
       "first_linked_at": "2026-12-27T21:37:46+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-27T18:36:14Z",
-      "last_source_head": "1cb30e0423da67d78c2c0c980beddbf0f5f27473",
+      "last_source_head": "d6609c654839bc97981721c91604136ab3fad654",
       "last_source_refs": {
-        "refs/heads/main": "1cb30e0423da67d78c2c0c980beddbf0f5f27473"
+        "refs/heads/main": "d6609c654839bc97981721c91604136ab3fad654"
       },
-      "last_synced_at": "2026-12-29T22:55:28+00:00",
+      "last_synced_at": "2026-12-30T23:02:16+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_sillytavern-kami-preset",
       "mirror_repository_id": 1514295251,
@@ -859,7 +904,7 @@
       "last_source_refs": {
         "refs/heads/master": "ca60c0b7871b441e1507fa41447ab3fa0c89a9fb"
       },
-      "last_synced_at": "2026-12-29T22:57:34+00:00",
+      "last_synced_at": "2026-12-30T23:04:54+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_TVBoxPC",
       "mirror_repository_id": 1514342753,
@@ -875,11 +920,11 @@
       "first_linked_at": "2026-12-27T22:37:19+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-27T10:02:02Z",
-      "last_source_head": "5e527d6577232c368b7a19e96965f53165660c43",
+      "last_source_head": "9ec9e88325def47d6ce893d25bf6c966e2a2681b",
       "last_source_refs": {
-        "refs/heads/main": "5e527d6577232c368b7a19e96965f53165660c43"
+        "refs/heads/main": "9ec9e88325def47d6ce893d25bf6c966e2a2681b"
       },
-      "last_synced_at": "2026-12-29T22:57:39+00:00",
+      "last_synced_at": "2026-12-30T23:04:57+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_tvbox-web",
       "mirror_repository_id": 1514342867,
@@ -899,7 +944,7 @@
       "last_source_refs": {
         "refs/heads/master": "5ad104993bb3f0adf952aea495b13966b7831564"
       },
-      "last_synced_at": "2026-12-29T23:03:19+00:00",
+      "last_synced_at": "2026-12-30T23:09:56+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_google-translate-api",
       "mirror_repository_id": 1492407905,
@@ -919,7 +964,7 @@
       "last_source_refs": {
         "refs/heads/master": "b729a56c899680fdc5093270d727c5c8f31479a9"
       },
-      "last_synced_at": "2026-12-29T22:56:12+00:00",
+      "last_synced_at": "2026-12-30T23:03:13+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_godot",
       "mirror_repository_id": 1514296209,
@@ -935,11 +980,11 @@
       "first_linked_at": "2026-12-29T22:54:38+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-29T21:01:41Z",
-      "last_source_head": "48cb2b27b8ab3d16e41752e0017fd3193d959251",
+      "last_source_head": "4a149e2eb8cefef2336191655e98ad809673872d",
       "last_source_refs": {
-        "refs/heads/main": "48cb2b27b8ab3d16e41752e0017fd3193d959251"
+        "refs/heads/main": "4a149e2eb8cefef2336191655e98ad809673872d"
       },
-      "last_synced_at": "2026-12-29T22:54:38+00:00",
+      "last_synced_at": "2026-12-30T23:01:22+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_motion",
       "mirror_repository_id": 1517307292,
@@ -959,7 +1004,7 @@
       "last_source_refs": {
         "refs/heads/master": "2286f17b7efee1558356dc8736391e63c6959a6e"
       },
-      "last_synced_at": "2026-12-29T23:00:20+00:00",
+      "last_synced_at": "2026-12-30T23:07:25+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_nsfwjs",
       "mirror_repository_id": 1503675647,
@@ -975,11 +1020,11 @@
       "first_linked_at": "2026-12-06T02:00:58+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-04T14:00:31Z",
-      "last_source_head": "15e2d889dffc2e7fa2fc78a31410eb46c300c78d",
+      "last_source_head": "b886eb4be099642afacbabe54fe600f47a18212e",
       "last_source_refs": {
-        "refs/heads/master": "15e2d889dffc2e7fa2fc78a31410eb46c300c78d"
+        "refs/heads/master": "b886eb4be099642afacbabe54fe600f47a18212e"
       },
-      "last_synced_at": "2026-12-29T23:05:18+00:00",
+      "last_synced_at": "2026-12-30T23:12:13+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ghidra",
       "mirror_repository_id": 1485216794,
@@ -999,7 +1044,7 @@
       "last_source_refs": {
         "refs/heads/main": "c76b6ff5c608484d46be0047803697ef97634b68"
       },
-      "last_synced_at": "2026-12-29T22:55:45+00:00",
+      "last_synced_at": "2026-12-30T23:02:33+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_engine",
       "mirror_repository_id": 1514295712,
@@ -1015,11 +1060,11 @@
       "first_linked_at": "2026-12-27T21:38:37+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-27T17:01:13Z",
-      "last_source_head": "2b813a9b2f8a696766b6617ffbaedb82a9bca3f9",
+      "last_source_head": "dc0b081415828749719c9a3f4bf220dce38c49de",
       "last_source_refs": {
-        "refs/heads/LayaAir_3.4": "2b813a9b2f8a696766b6617ffbaedb82a9bca3f9"
+        "refs/heads/LayaAir_3.4": "dc0b081415828749719c9a3f4bf220dce38c49de"
       },
-      "last_synced_at": "2026-12-29T22:56:06+00:00",
+      "last_synced_at": "2026-12-30T23:03:06+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_LayaAir",
       "mirror_repository_id": 1514295939,
@@ -1035,11 +1080,11 @@
       "first_linked_at": "2026-12-14T07:15:04+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-12T14:55:55Z",
-      "last_source_head": "509f783fa9ce1822f9cbcbcc7cbbc42792337e64",
+      "last_source_head": "84eefbb79fdf0820b7b21324ba2860f8d1dc1546",
       "last_source_refs": {
-        "refs/heads/master": "509f783fa9ce1822f9cbcbcc7cbbc42792337e64"
+        "refs/heads/master": "84eefbb79fdf0820b7b21324ba2860f8d1dc1546"
       },
-      "last_synced_at": "2026-12-29T23:02:17+00:00",
+      "last_synced_at": "2026-12-30T23:08:53+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_seaweedfs",
       "mirror_repository_id": 1494739536,
@@ -1059,7 +1104,7 @@
       "last_source_refs": {
         "refs/heads/main": "cf454e3fe7a72d5605b421c119a9ad437417284c"
       },
-      "last_synced_at": "2026-12-29T23:01:29+00:00",
+      "last_synced_at": "2026-12-30T23:08:17+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_tokenizers",
       "mirror_repository_id": 1494738084,
@@ -1079,7 +1124,7 @@
       "last_source_refs": {
         "refs/heads/master": "34e18a4b854a19f7fe8bb4e1185d3e332ab0950f"
       },
-      "last_synced_at": "2026-12-29T23:04:17+00:00",
+      "last_synced_at": "2026-12-30T23:10:50+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_imgui",
       "mirror_repository_id": 1486331221,
@@ -1095,11 +1140,11 @@
       "first_linked_at": "2026-12-22T16:36:36+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-20T05:56:31Z",
-      "last_source_head": "c3a73287ec372692d031e4f87176f9ccdb10ed1f",
+      "last_source_head": "047d71816d6255f689b5282ba4ceae5a48f30795",
       "last_source_refs": {
-        "refs/heads/master": "c3a73287ec372692d031e4f87176f9ccdb10ed1f"
+        "refs/heads/master": "047d71816d6255f689b5282ba4ceae5a48f30795"
       },
-      "last_synced_at": "2026-12-29T22:59:35+00:00",
+      "last_synced_at": "2026-12-30T23:06:43+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_crowdsec",
       "mirror_repository_id": 1504817221,
@@ -1119,7 +1164,7 @@
       "last_source_refs": {
         "refs/heads/main": "7273a2a8f96ec140036b21888f7256e4d035078f"
       },
-      "last_synced_at": "2026-12-29T22:58:44+00:00",
+      "last_synced_at": "2026-12-30T23:05:57+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_RapidOCR",
       "mirror_repository_id": 1511862937,
@@ -1139,7 +1184,7 @@
       "last_source_refs": {
         "refs/heads/main": "e2ef403795f40adaa150f53263b49c0adc86c5cf"
       },
-      "last_synced_at": "2026-12-29T23:02:08+00:00",
+      "last_synced_at": "2026-12-30T23:08:46+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_payload",
       "mirror_repository_id": 1494739148,
@@ -1155,11 +1200,11 @@
       "first_linked_at": "2026-12-14T07:15:32+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-12T14:24:18Z",
-      "last_source_head": "a60406149dc4dc0a5a45befd171b436b1de7d20e",
+      "last_source_head": "0701d5ee39e9efcc31b52bc54a0667db46324ff6",
       "last_source_refs": {
-        "refs/heads/master": "a60406149dc4dc0a5a45befd171b436b1de7d20e"
+        "refs/heads/master": "0701d5ee39e9efcc31b52bc54a0667db46324ff6"
       },
-      "last_synced_at": "2026-12-29T23:02:38+00:00",
+      "last_synced_at": "2026-12-30T23:09:16+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_logto",
       "mirror_repository_id": 1494740221,
@@ -1171,15 +1216,35 @@
       "source_url": "https://github.com/logto-io/logto",
       "status": "starred"
     },
+    "385876627": {
+      "first_linked_at": "2026-12-30T23:00:40+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-30T04:57:36Z",
+      "last_source_head": "c40f56f95412e10bcb9bd0bd24411e92f896d238",
+      "last_source_refs": {
+        "refs/heads/master": "c40f56f95412e10bcb9bd0bd24411e92f896d238"
+      },
+      "last_synced_at": "2026-12-30T23:00:40+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/MIRROR_ddddocr",
+      "mirror_repository_id": 1518746552,
+      "name_strategy": "prefix",
+      "platform_objects": {},
+      "source_default_branch": "master",
+      "source_full_name": "sml2h3/ddddocr",
+      "source_repository_id": 385876627,
+      "source_url": "https://github.com/sml2h3/ddddocr",
+      "status": "starred"
+    },
     "48769241": {
       "first_linked_at": "2026-12-12T08:58:22+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-11T21:04:40Z",
-      "last_source_head": "779bb1b15c8b7fff6c447dbebd7cb7fb7fbbc73e",
+      "last_source_head": "1c868a6bf3bff543d555206f5776f910f1efaeb1",
       "last_source_refs": {
-        "refs/heads/develop": "779bb1b15c8b7fff6c447dbebd7cb7fb7fbbc73e"
+        "refs/heads/develop": "1c868a6bf3bff543d555206f5776f910f1efaeb1"
       },
-      "last_synced_at": "2026-12-29T23:02:54+00:00",
+      "last_synced_at": "2026-12-30T23:09:30+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_penpot",
       "mirror_repository_id": 1493703726,
@@ -1199,7 +1264,7 @@
       "last_source_refs": {
         "refs/heads/fongmi": "230763ca99d8f99d25f7674d6845210d01cbd397"
       },
-      "last_synced_at": "2026-12-29T22:57:45+00:00",
+      "last_synced_at": "2026-12-30T23:05:03+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_TV",
       "mirror_repository_id": 1514342962,
@@ -1219,7 +1284,7 @@
       "last_source_refs": {
         "refs/heads/master": "6e00e611aeba50de1e2ca4ffdd4535a3489f871a"
       },
-      "last_synced_at": "2026-12-29T23:05:07+00:00",
+      "last_synced_at": "2026-12-30T23:12:03+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_systeminformer",
       "mirror_repository_id": 1485216699,
@@ -1239,7 +1304,7 @@
       "last_source_refs": {
         "refs/heads/testing": "1914b7044e237153661c19205a4f9f9fc525354d"
       },
-      "last_synced_at": "2026-12-29T22:54:57+00:00",
+      "last_synced_at": "2026-12-30T23:01:39+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_sing-box",
       "mirror_repository_id": 1515913674,
@@ -1259,7 +1324,7 @@
       "last_source_refs": {
         "refs/heads/main": "f795b9a2a2a864aee77c33c8fe4d51348f720fbf"
       },
-      "last_synced_at": "2026-12-29T22:57:57+00:00",
+      "last_synced_at": "2026-12-30T23:05:12+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_BiRefNet",
       "mirror_repository_id": 1514343183,
@@ -1279,7 +1344,7 @@
       "last_source_refs": {
         "refs/heads/main": "2345d2a29c37a0665ae460f778fed0a15d734d3a"
       },
-      "last_synced_at": "2026-12-29T23:03:23+00:00",
+      "last_synced_at": "2026-12-30T23:10:00+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_DLX",
       "mirror_repository_id": 1492408067,
@@ -1295,11 +1360,11 @@
       "first_linked_at": "2026-12-22T16:37:48+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-20T04:49:53Z",
-      "last_source_head": "a561b67a812d4c5d4fb6fc2a108e7da8d6a1c68e",
+      "last_source_head": "637122efe78a78436d97839227bbd2100c26db33",
       "last_source_refs": {
-        "refs/heads/master": "a561b67a812d4c5d4fb6fc2a108e7da8d6a1c68e"
+        "refs/heads/master": "637122efe78a78436d97839227bbd2100c26db33"
       },
-      "last_synced_at": "2026-12-29T22:59:59+00:00",
+      "last_synced_at": "2026-12-30T23:07:07+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_langchain",
       "mirror_repository_id": 1504818327,
@@ -1315,11 +1380,11 @@
       "first_linked_at": "2026-12-27T21:39:10+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-27T15:51:33Z",
-      "last_source_head": "33f7dedd58bd75e16e468e7c84cd7fa6a70ee888",
+      "last_source_head": "88a99efe17046e89692d1fc35299628a79a994d8",
       "last_source_refs": {
-        "refs/heads/dev": "33f7dedd58bd75e16e468e7c84cd7fa6a70ee888"
+        "refs/heads/dev": "88a99efe17046e89692d1fc35299628a79a994d8"
       },
-      "last_synced_at": "2026-12-29T22:56:30+00:00",
+      "last_synced_at": "2026-12-30T23:03:33+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_three.js",
       "mirror_repository_id": 1514296496,
@@ -1339,7 +1404,7 @@
       "last_source_refs": {
         "refs/heads/main": "00d00f6a6c64c5854dcfa5be1351d9f00c57383c"
       },
-      "last_synced_at": "2026-12-29T23:02:49+00:00",
+      "last_synced_at": "2026-12-30T23:09:25+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ui",
       "mirror_repository_id": 1494780757,
@@ -1355,11 +1420,11 @@
       "first_linked_at": "2026-12-22T16:39:09+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-20T03:54:13Z",
-      "last_source_head": "b1236404b5548be324833da7504bf4152eface82",
+      "last_source_head": "efec4b05cdedf766eaa4cb76135dc22fc35a6a48",
       "last_source_refs": {
-        "refs/heads/master": "b1236404b5548be324833da7504bf4152eface82"
+        "refs/heads/master": "efec4b05cdedf766eaa4cb76135dc22fc35a6a48"
       },
-      "last_synced_at": "2026-12-29T23:00:07+00:00",
+      "last_synced_at": "2026-12-30T23:07:14+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ComfyUI",
       "mirror_repository_id": 1504819188,
@@ -1379,7 +1444,7 @@
       "last_source_refs": {
         "refs/heads/master": "5e6c35ff8eedea12d4f229129def635277d8b0f2"
       },
-      "last_synced_at": "2026-12-29T22:54:18+00:00",
+      "last_synced_at": "2026-12-30T23:01:17+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_GSAP",
       "mirror_repository_id": 1517306994,
@@ -1399,7 +1464,7 @@
       "last_source_refs": {
         "refs/heads/main": "9b72ba6ad4d7e042e7a79ee2e062305179312c98"
       },
-      "last_synced_at": "2026-12-29T22:59:31+00:00",
+      "last_synced_at": "2026-12-30T23:06:41+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_SafeLine",
       "mirror_repository_id": 1504817085,
@@ -1435,11 +1500,11 @@
       "first_linked_at": "2026-12-22T16:37:34+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-20T04:50:27Z",
-      "last_source_head": "5069018864d5f07dd862dce5deceed63de5523da",
+      "last_source_head": "b79a39b75bfb6b66ac4865117caf6e4d2f1cdd88",
       "last_source_refs": {
-        "refs/heads/main": "5069018864d5f07dd862dce5deceed63de5523da"
+        "refs/heads/main": "b79a39b75bfb6b66ac4865117caf6e4d2f1cdd88"
       },
-      "last_synced_at": "2026-12-29T22:59:52+00:00",
+      "last_synced_at": "2026-12-30T23:07:01+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_langgraph",
       "mirror_repository_id": 1504817814,
@@ -1468,7 +1533,7 @@
       "last_source_refs": {
         "refs/heads/main": "3bd22c49e67c1ae805a6278d102bd317435ad844"
       },
-      "last_synced_at": "2026-12-29T23:03:41+00:00",
+      "last_synced_at": "2026-12-30T23:10:17+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_FlClash",
       "mirror_repository_id": 1507469927,
@@ -1488,7 +1553,7 @@
       "last_source_refs": {
         "refs/heads/main": "8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4"
       },
-      "last_synced_at": "2026-12-29T23:00:15+00:00",
+      "last_synced_at": "2026-12-30T23:07:20+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_open-webui",
       "mirror_repository_id": 1504819436,
@@ -1508,7 +1573,7 @@
       "last_source_refs": {
         "refs/heads/main": "0f8a12e8a651062fdee9c33a894bdccd3a8513f1"
       },
-      "last_synced_at": "2026-12-29T22:57:53+00:00",
+      "last_synced_at": "2026-12-30T23:05:09+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_fish-speech",
       "mirror_repository_id": 1514343075,
@@ -1528,7 +1593,7 @@
       "last_source_refs": {
         "refs/heads/main": "7122963e4f05905a6c9581f8669830f362b4c5a6"
       },
-      "last_synced_at": "2026-12-29T22:59:41+00:00",
+      "last_synced_at": "2026-12-30T23:06:49+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_crewAI",
       "mirror_repository_id": 1504817404,
@@ -1548,7 +1613,7 @@
       "last_source_refs": {
         "refs/heads/main": "f2e5bbdd1dd5d93c259548d9bccf54e2a5f06a30"
       },
-      "last_synced_at": "2026-12-29T23:04:09+00:00",
+      "last_synced_at": "2026-12-30T23:10:42+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_screenshot-to-code",
       "mirror_repository_id": 1486331014,
@@ -1564,11 +1629,11 @@
       "first_linked_at": "2026-12-06T02:00:39+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-05T17:46:03Z",
-      "last_source_head": "89a3d70d40ef6deaae8b7e72c283917b2289374e",
+      "last_source_head": "9a66f96f729d1389999758660c51b8392e8ddbd2",
       "last_source_refs": {
-        "refs/heads/master": "89a3d70d40ef6deaae8b7e72c283917b2289374e"
+        "refs/heads/master": "9a66f96f729d1389999758660c51b8392e8ddbd2"
       },
-      "last_synced_at": "2026-12-29T23:04:48+00:00",
+      "last_synced_at": "2026-12-30T23:11:45+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_lossless-cut",
       "mirror_repository_id": 1485216390,
@@ -1588,7 +1653,7 @@
       "last_source_refs": {
         "refs/heads/dev": "4a4ff006869a9ca11f806ba7c48c515f6441fad8"
       },
-      "last_synced_at": "2026-12-29T23:04:52+00:00",
+      "last_synced_at": "2026-12-30T23:11:51+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_LeagueAkari",
       "mirror_repository_id": 1485216459,
@@ -1608,7 +1673,7 @@
       "last_source_refs": {
         "refs/heads/dev": "faa85b9db4656c4cfcca7ad21a2d0049b18ff85b"
       },
-      "last_synced_at": "2026-12-29T22:55:39+00:00",
+      "last_synced_at": "2026-12-30T23:02:28+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_pixijs",
       "mirror_repository_id": 1514295400,
@@ -1620,15 +1685,35 @@
       "source_url": "https://github.com/pixijs/pixijs",
       "status": "starred"
     },
+    "776617940": {
+      "first_linked_at": "2026-12-30T23:00:24+00:00",
+      "last_error": null,
+      "last_seen_starred_at": "2026-12-30T05:43:23Z",
+      "last_source_head": "43cc58cf48b6d070d48cc8525a481588e7b94fd7",
+      "last_source_refs": {
+        "refs/heads/main": "43cc58cf48b6d070d48cc8525a481588e7b94fd7"
+      },
+      "last_synced_at": "2026-12-30T23:00:24+00:00",
+      "last_warning": null,
+      "mirror_full_name": "Celng/MIRROR_CrawlerTutorial",
+      "mirror_repository_id": 1518746209,
+      "name_strategy": "prefix",
+      "platform_objects": {},
+      "source_default_branch": "main",
+      "source_full_name": "NanmiCoder/CrawlerTutorial",
+      "source_repository_id": 776617940,
+      "source_url": "https://github.com/NanmiCoder/CrawlerTutorial",
+      "status": "starred"
+    },
     "787076358": {
       "first_linked_at": "2026-12-10T07:11:41+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-10T06:36:35Z",
-      "last_source_head": "7badcba56cce2daee871ed7ef6d0dadfff32e8ae",
+      "last_source_head": "fb17b5f2203761c76769d57e5216b890d60b775a",
       "last_source_refs": {
-        "refs/heads/main": "7badcba56cce2daee871ed7ef6d0dadfff32e8ae"
+        "refs/heads/main": "fb17b5f2203761c76769d57e5216b890d60b775a"
       },
-      "last_synced_at": "2026-12-29T23:03:28+00:00",
+      "last_synced_at": "2026-12-30T23:10:02+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_firecrawl",
       "mirror_repository_id": 1490939592,
@@ -1648,7 +1733,7 @@
       "last_source_refs": {
         "refs/heads/main": "9c7c54110705760267b07b6e6a6d406d1172a1bf"
       },
-      "last_synced_at": "2026-12-29T23:05:59+00:00",
+      "last_synced_at": "2026-12-30T23:12:53+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_FreeDomain",
       "mirror_repository_id": 1485237959,
@@ -1668,7 +1753,7 @@
       "last_source_refs": {
         "refs/heads/main": "3c0e57ba6ab7a0056d964dac54b0c2cc2aee1ec5"
       },
-      "last_synced_at": "2026-12-29T23:04:56+00:00",
+      "last_synced_at": "2026-12-30T23:11:55+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_R3nzSkin",
       "mirror_repository_id": 1485216528,
@@ -1684,11 +1769,11 @@
       "first_linked_at": "2026-12-23T22:19:56+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-23T05:50:26Z",
-      "last_source_head": "9ebc351f19ea5d241fc85485ca54dd856efb6b99",
+      "last_source_head": "c8222775a7f34394139b5583abe13a7664f72556",
       "last_source_refs": {
-        "refs/heads/main": "9ebc351f19ea5d241fc85485ca54dd856efb6b99"
+        "refs/heads/main": "c8222775a7f34394139b5583abe13a7664f72556"
       },
-      "last_synced_at": "2026-12-29T22:58:48+00:00",
+      "last_synced_at": "2026-12-30T23:06:00+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_docling",
       "mirror_repository_id": 1509307784,
@@ -1708,7 +1793,7 @@
       "last_source_refs": {
         "refs/heads/master": "ae9bbd7b02d90b9866215de185217d33f39ab733"
       },
-      "last_synced_at": "2026-12-29T23:00:32+00:00",
+      "last_synced_at": "2026-12-30T23:07:34+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_system-design-primer",
       "mirror_repository_id": 1498922681,
@@ -1728,7 +1813,7 @@
       "last_source_refs": {
         "refs/heads/main": "2b90b9f5ceec907a1c18123530e92e794ad901a4"
       },
-      "last_synced_at": "2026-12-29T22:58:01+00:00",
+      "last_synced_at": "2026-12-30T23:05:15+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_sam2",
       "mirror_repository_id": 1514343320,
@@ -1748,7 +1833,7 @@
       "last_source_refs": {
         "refs/heads/main": "f3af151c7d909834ea3eb11b002ed8316124ffac"
       },
-      "last_synced_at": "2026-12-29T23:04:43+00:00",
+      "last_synced_at": "2026-12-30T23:11:41+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_MoeKoeMusic",
       "mirror_repository_id": 1485216307,
@@ -1768,7 +1853,7 @@
       "last_source_refs": {
         "refs/heads/main": "dfab7036c4e295ab37d67d39b76e2bf06205cea7"
       },
-      "last_synced_at": "2026-12-29T22:55:07+00:00",
+      "last_synced_at": "2026-12-30T23:01:47+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_ComfyUI-RMBG",
       "mirror_repository_id": 1514294765,
@@ -1788,7 +1873,7 @@
       "last_source_refs": {
         "refs/heads/main": "aeb33c4a7f9761f1428760579209344cbb7cb997"
       },
-      "last_synced_at": "2026-12-29T23:03:46+00:00",
+      "last_synced_at": "2026-12-30T23:10:22+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_servers",
       "mirror_repository_id": 1489306327,
@@ -1808,7 +1893,7 @@
       "last_source_refs": {
         "refs/heads/main": "f293ae3fe2ad17ddee5fa2fdfe0c13caf8834ba4"
       },
-      "last_synced_at": "2026-12-29T23:03:11+00:00",
+      "last_synced_at": "2026-12-30T23:09:49+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_DesktopCommanderMCP",
       "mirror_repository_id": 1492407544,
@@ -1848,7 +1933,7 @@
       "last_source_refs": {
         "refs/heads/master": "f23171b8caf432b53c2600fe4bfdb40a608ea08e"
       },
-      "last_synced_at": "2026-12-29T22:55:01+00:00",
+      "last_synced_at": "2026-12-30T23:01:42+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_phaser",
       "mirror_repository_id": 1515913809,
@@ -1868,7 +1953,7 @@
       "last_source_refs": {
         "refs/heads/main": "979f9e5b2803f5f841fbfede1f33aeec6978e4da"
       },
-      "last_synced_at": "2026-12-29T22:59:24+00:00",
+      "last_synced_at": "2026-12-30T23:06:37+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_anubis",
       "mirror_repository_id": 1504816950,
@@ -1888,7 +1973,7 @@
       "last_source_refs": {
         "refs/heads/main": "dd03697ab8757db054d875deca6a90f8bfdce958"
       },
-      "last_synced_at": "2026-12-29T22:55:11+00:00",
+      "last_synced_at": "2026-12-30T23:01:51+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_NemoEngine",
       "mirror_repository_id": 1514294965,
@@ -1913,11 +1998,11 @@
       "first_linked_at": "2026-12-06T02:02:08+00:00",
       "last_error": null,
       "last_seen_starred_at": "2026-12-01T13:55:32Z",
-      "last_source_head": "f121c38e42ecdc9e62c4fb4989e91d011f2afb53",
+      "last_source_head": "36381555833b858e2ebc80a545e433307d1dbeaa",
       "last_source_refs": {
-        "refs/heads/main": "f121c38e42ecdc9e62c4fb4989e91d011f2afb53"
+        "refs/heads/main": "36381555833b858e2ebc80a545e433307d1dbeaa"
       },
-      "last_synced_at": "2026-12-29T23:05:38+00:00",
+      "last_synced_at": "2026-12-30T23:12:32+00:00",
       "last_warning": null,
       "mirror_full_name": "Celng/MIRROR_CloudBase-AI-Toolkit",
       "mirror_repository_id": 1510685253,
